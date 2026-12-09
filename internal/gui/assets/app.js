@@ -51,11 +51,13 @@ function updateSegThumb() {
    ========================================================================== */
 let activePopAnchor = null;
 // 关闭当前菜单。
-function closePopover() {
-  const pop = document.getElementById('popover');
-  if (pop.hidden) return;
-  if (activePopAnchor) { activePopAnchor.classList.remove('open'); activePopAnchor = null; }
+function closePopover(restore = true) {
+  const pop = $('popover');
+  if (pop.hidden || !activePopAnchor) return;
+  const anchor = activePopAnchor;
+  anchor.classList.remove('open'); anchor.setAttribute('aria-expanded','false'); activePopAnchor = null;
   pop.classList.add('leaving');
+  if (restore) anchor.focus();
   setTimeout(() => { if (pop.classList.contains('leaving')) { pop.hidden = true; pop.classList.remove('leaving'); } }, 150);
 }
 
@@ -63,9 +65,9 @@ function closePopover() {
 function openPopover(anchorEl, options, currentVal, onSelect, searchable = false) {
   const pop = document.getElementById('popover');
   if (!pop.hidden && activePopAnchor === anchorEl) { closePopover(); return; }
-  if (activePopAnchor) activePopAnchor.classList.remove('open');
+  if (activePopAnchor) closePopover(false);
   activePopAnchor = anchorEl;
-  anchorEl.classList.add('open');
+  anchorEl.classList.add('open'); anchorEl.setAttribute('aria-expanded','true');
 
   const rect = anchorEl.getBoundingClientRect();
   const popW = 248;
@@ -83,12 +85,12 @@ function openPopover(anchorEl, options, currentVal, onSelect, searchable = false
     const low = q.trim().toLowerCase();
     const list = options.filter(o => !low || o.label.toLowerCase().includes(low) || (o.sub || '').toLowerCase().includes(low));
     document.getElementById('popList').innerHTML = list.map(o => `
-      <li class="${o.value === currentVal ? 'cur' : ''}" data-val="${escapeHTML(o.value)}" ${o.disabled ? 'aria-disabled="true" style="opacity:.45;pointer-events:none;"' : ''}>
+      <li role="menuitemradio" aria-checked="${o.value === currentVal}" tabindex="${o.disabled ? -1 : 0}" class="${o.value === currentVal ? 'cur' : ''}" data-val="${escapeHTML(o.value)}" ${o.disabled ? 'aria-disabled="true" style="opacity:.45;pointer-events:none;"' : ''}>
         <span class="ck">${o.value === currentVal ? '✓' : ''}</span>
         <span>${escapeHTML(o.label)}</span>
         ${o.sub ? `<span class="sub-r">${escapeHTML(o.sub)}</span>` : ''}
       </li>
-    `).join('');
+    `).join('') || '<li role="status">无匹配选项</li>';
   }
   renderList();
   searchInp.oninput = () => renderList(searchInp.value);
@@ -96,28 +98,68 @@ function openPopover(anchorEl, options, currentVal, onSelect, searchable = false
   document.getElementById('popList').onclick = (e) => {
     const li = e.target.closest('li[data-val]');
     if (!li || li.getAttribute('aria-disabled') === 'true') return;
-    onSelect(li.dataset.val);
     closePopover();
+    onSelect(li.dataset.val);
   };
 
+  // 搜索框、菜单项均可通过方向键及 Enter 访问。
+  pop.onkeydown = e => {
+    const items = all('#popList [tabindex="0"]');
+    const index = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = index < 0 ? (e.key === 'ArrowDown' ? 0 : items.length-1) : (index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items[next]?.focus();
+    } else if (index >= 0 && ['Enter',' '].includes(e.key)) { e.preventDefault(); items[index].click(); }
+    else if (e.key === 'Tab') closePopover();
+  };
   pop.classList.remove('leaving');
   pop.hidden = false;
-  if (searchable) setTimeout(() => searchInp.focus(), 40);
+  (searchable ? searchInp : pop.querySelector('[aria-checked="true"][tabindex="0"]') || pop.querySelector('[tabindex="0"]'))?.focus();
 }
 
-// 打开模态弹窗并播放进入动效。
-function openModal(id) {
-  const m = document.getElementById(id);
-  m.classList.remove('leaving');
-  m.hidden = false;
+// 模态弹窗与快捷面板共用焦点管理，关闭后恢复触发控件。
+const dialogFocus = new Map();
+function focusable(container) {
+  return [...container.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]')].filter(el => el.getClientRects().length);
+}
+function openModal(id,anchor = document.activeElement) {
+  const m = $(id);
+  if (!m.hidden && !m.classList.contains('leaving')) return;
+  closePopover(false);
+  if (id !== 'trayPop' && !$('trayPop').hidden) closeModal('trayPop');
+  dialogFocus.set(id,anchor);
+  m.classList.remove('leaving'); m.hidden = false;
+  if (id !== 'trayPop') document.querySelector('.app-shell').inert = true;
+  const dialog = m.querySelector('[role="dialog"]') || m;
+  dialog.tabIndex = -1;
+  (m.querySelector('input:not([type="hidden"]), textarea') || focusable(m)[0] || dialog).focus();
 }
 // 关闭弹窗并清空凭证输入。
 function closeModal(id) {
-  const m = document.getElementById(id);
+  const m = $(id);
+  if (m.hidden || m.classList.contains('leaving')) return;
+  if (changing && ['feishuModal','memberModal','confirmModal'].includes(id)) { showToast('操作进行中，请稍候'); return; }
   if (id === 'feishuModal') $('fmSecret').value = '';
-  if (m.hidden) return;
-  m.classList.add('leaving');
-  setTimeout(() => { if (m.classList.contains('leaving')) { m.hidden = true; m.classList.remove('leaving'); } }, 150);
+  if (id === 'confirmModal') invalidateConfirmation();
+  m.hidden = true;
+  const previous = dialogFocus.get(id);
+  dialogFocus.delete(id);
+  if (id !== 'trayPop' && ![...dialogFocus.keys()].some(key => key !== 'trayPop')) document.querySelector('.app-shell').inert = false;
+  const replacement = previous?.dataset && all('button').find(b => ['editMember','deleteMember'].some(key => previous.dataset[key] && previous.dataset[key] === b.dataset[key]));
+  const target = previous?.isConnected && previous !== document.body && previous.getClientRects().length ? previous : replacement;
+  if (target?.getClientRects().length) target.focus();
+  else (focusable($(`view-${state.view}`))[0] || $('trayBtn')).focus();
+}
+// Tab 在当前弹窗内循环，即使写入时部分控件被禁用也不逸出。
+function handleDialogKey(e) {
+  const id = [...dialogFocus.keys()].at(-1);
+  if (!id) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeModal(id); return; }
+  if (e.key !== 'Tab') return;
+  const m = $(id), items = focusable(m), i = items.indexOf(document.activeElement);
+  if (!items.length) { e.preventDefault(); (m.querySelector('[role="dialog"]') || m).focus(); }
+  else if (i < 0 || (e.shiftKey ? i === 0 : i === items.length - 1)) { e.preventDefault(); items[e.shiftKey ? items.length-1 : 0].focus(); }
 }
 
 /* ==========================================================================
@@ -127,17 +169,39 @@ function closeModal(id) {
 function setView(v) {
   state.view = v;
   Object.keys(VIEW_META).forEach(k => document.getElementById(`view-${k}`).hidden = (k !== v));
-  document.querySelectorAll('.side-item[data-view], #segNav button[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  document.querySelectorAll('.side-item[data-view], #segNav button[data-view]').forEach(b => {
+    const active = b.dataset.view === v;
+    b.classList.toggle('on',active); b.setAttribute('aria-current',active ? 'page' : 'false');
+  });
   document.getElementById('crumbGroup').textContent = VIEW_META[v][0];
   document.getElementById('crumbTitle').textContent = VIEW_META[v][1];
 
-  // 根据当前页面同步子菜单展开状态。
-  const actOpen = v === 'activity';
-  document.getElementById('activitySubWrap').classList.toggle('open', actOpen);
-  document.getElementById('sideActivityBtn').setAttribute('aria-expanded', String(actOpen));
-  const setOpen = (v === 'settings');
-  document.getElementById('settingsSubWrap').classList.toggle('open', setOpen);
-  document.getElementById('sideSettingsBtn').setAttribute('aria-expanded', String(setOpen));
-  if (setOpen) document.querySelectorAll('.set-panel').forEach(p => p.hidden = false);
+  // 子菜单保留展开选择；进入设置或话题时同步当前筛选和面包屑。
+  if (v === 'activity') { setSubOpen('activity',true); syncTopicNavigation(); }
+  if (v === 'settings') { setSubOpen('settings',true); selectSettingsTab(state.settingsTab); }
   requestAnimationFrame(updateSegThumb);
+}
+// 折叠菜单保留过渡动画，但立即从键盘和无障碍树中排除。
+function setSubOpen(key, open) {
+  const wrap = $(`${key}SubWrap`);
+  wrap.classList.toggle('open',open); wrap.inert = !open;
+  $(`side${key === 'activity' ? 'Activity' : 'Settings'}Btn`).setAttribute('aria-expanded',String(open));
+}
+// 单一筛选状态驱动侧栏和面包屑。
+function syncTopicNavigation() {
+  all('#activitySubNav button').forEach(b => {
+    const active = b.dataset.subFilter === state.filter;
+    b.classList.toggle('cur',active); b.setAttribute('aria-pressed',String(active));
+    if (active && state.view === 'activity') text('crumbTitle',b.querySelector('span').textContent);
+  });
+}
+function selectSettingsTab(tab) {
+  state.settingsTab = tab;
+  $('settingsSection').value = tab;
+  all('#settingsSubNav button').forEach(b => {
+    const active = b.dataset.setTab === tab;
+    b.classList.toggle('cur',active); b.setAttribute('aria-pressed',String(active));
+    if (active && state.view === 'settings') text('crumbTitle',b.textContent);
+  });
+  all('.set-panel').forEach(p => p.hidden = p.dataset.panel !== tab);
 }

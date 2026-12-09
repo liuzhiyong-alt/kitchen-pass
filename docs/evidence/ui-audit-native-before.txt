@@ -1,0 +1,19 @@
+Dec  9 21:08:48.662 INF Build Info: Wails=v3.0.0-beta.24 Compiler=go1.26.10 CGO_ENABLED=0 GOARCH=amd64 GOOS=windows GOAMD64=v1 -buildmode=exe -compiler=gc -tags=desktop_evidence
+Dec  9 21:08:48.674 INF AssetServer Info: middleware=true handler=false
+Dec  9 21:08:48.674 INF Platform Info: Go-WebView2Loader=true WebView2=158.0.4370.61 ID=25H2 Name=Windows 10 Home Version=2009 (Build: 26200) Branding=Windows 11 家庭版
+2026/12/09 21:08:48 [WebView2] Environment created successfully
+第二实例唤醒已有窗口并退出
+WebView2 overview 页面通过
+WebView2 activity 页面通过
+WebView2 feishu 页面通过
+WebView2 mcp 页面通过
+WebView2 settings 页面通过
+file:///C:/Users/14141/develop/worktree/kitchen-pass/main/scripts/native-smoke.mjs:20
+async function until(fn,label){for(let i=0;i<200;i++){try{const value=await fn();if(value)return value;}catch{}if(child.exitCode!==null)break;await delay(100);}throw new Error('等待失败：'+label);}
+                                                                                                                                                                      ^
+
+Error: 等待失败：非法 MCP 端口恢复
+    at until (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/scripts/native-smoke.mjs:20:167)
+    at async file:///C:/Users/14141/develop/worktree/kitchen-pass/main/scripts/native-smoke.mjs:40:2
+
+Node.js v24.23.0

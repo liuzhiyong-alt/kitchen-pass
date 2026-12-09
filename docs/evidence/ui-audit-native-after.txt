@@ -1,0 +1,18 @@
+Dec  9 21:23:14.335 INF Build Info: Wails=v3.0.0-beta.24 Compiler=go1.26.10 GOOS=windows GOAMD64=v1 -buildmode=exe -compiler=gc -tags=desktop_evidence CGO_ENABLED=0 GOARCH=amd64
+Dec  9 21:23:14.337 INF AssetServer Info: middleware=true handler=false
+Dec  9 21:23:14.338 INF Platform Info: Go-WebView2Loader=true WebView2=158.0.4370.61 ID=25H2 Name=Windows 10 Home Version=2009 (Build: 26200) Branding=Windows 11 家庭版
+2026/12/09 21:23:14 [WebView2] Environment created successfully
+第二实例唤醒已有窗口并退出
+WebView2 overview 页面通过
+WebView2 activity 页面通过
+WebView2 feishu 页面通过
+WebView2 mcp 页面通过
+WebView2 settings 页面通过
+UI-08 PASS：原生设置四个分组及重入同步
+UI-11 PASS：非法端口输入恢复为已保存值 55670
+UI-12 PASS：总览未配置提示及配置入口实际打开凭证弹窗
+UI-03/06 PASS：删除确认可取消，确认后持久化删除，焦点位于弹窗
+UI-05 PASS：真实文件输入展示新增、替换及移除；预览及取消均未写入，确认后真实配置生效
+UI-16 PASS：WebView2 非总览真实审批持久入口、跳转和拒绝通过
+[1209/212328.151:ERROR:ui\gfx\win\window_impl.cc:172] Failed to unregister class Chrome_WidgetWin_0. Error = 1412
+真实 Wails 应用退出状态 0

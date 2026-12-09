@@ -1,0 +1,938 @@
+UI-01 更新错误持续显示及重试 等待超时：#updateState 包含 更新失败（false）
+▶ UI 审计：本地契约浏览器回归
+  ✖ UI-01 更新错误持续显示及重试 (7822.4481ms)
+UI-01 自动更新 12 态与操作按钮矩阵（无真实安装） 等待超时：#updateState 包含 更新失败（false）
+  ✖ UI-01 自动更新 12 态与操作按钮矩阵（无真实安装） (8292.9265ms)
+UI-03 删除必须可在网页确认且拒绝不写入（非原生实测） 应展示可访问的删除确认
+  ✖ UI-03 删除必须可在网页确认且拒绝不写入（非原生实测） (122.9382ms)
+UI-04 全部话题重置搜索、筛选和导航 The input did not match the regular expression /外部文字/. Input:
+
+'\n    \n    另一话题✓ 已收敛成员甲 · local1 · 0.4 秒 · 2023/11/15 06:13:201/4'
+
+  ✖ UI-04 全部话题重置搜索、筛选和导航 (139.1604ms)
+UI-05 导入覆盖前有确认，未确认无写请求 确认前不可整体覆盖
+
+1 !== 0
+
+  ✖ UI-05 导入覆盖前有确认，未确认无写请求 (626.1336ms)
+UI-05 确认后的慢速预检仍可取消，不执行旧授权 等待超时：导入预览（false）
+  ✖ UI-05 确认后的慢速预检仍可取消，不执行旧授权 (7578.3502ms)
+UI-05 预览后团队配置变更时拒绝覆盖 等待超时：导入预览（false）
+  ✖ UI-05 预览后团队配置变更时拒绝覆盖 (7606.881ms)
+UI-06 隐藏侧栏、折叠菜单不可进入键盘焦点 Expected values to be strictly equal:
+
+false !== true
+
+  ✖ UI-06 隐藏侧栏、折叠菜单不可进入键盘焦点 (83.135ms)
+UI-06 弹窗焦点进入、Tab 约束、关闭恢复 焦点不得落在背景
+  ✖ UI-06 弹窗焦点进入、Tab 约束、关闭恢复 (325.0736ms)
+UI-06 话题行可键盘访问 The expression evaluated to a falsy value:
+
+  assert.ok(await evaluate('document.querySelector("#activityListWrap [data-toggle-topic]").tabIndex>=0'))
+
+  ✖ UI-06 话题行可键盘访问 (82.0395ms)
+UI-06 菜单支持键盘选择 The expression evaluated to a falsy value:
+
+  assert.ok(await evaluate('document.querySelector("#popover").contains(document.activeElement)'))
+
+  ✖ UI-06 菜单支持键盘选择 (183.0973ms)
+UI-07 总览话题跳转同步全部导航 Expected values to be strictly equal:
+
+'done' !== 'all'
+
+  ✖ UI-07 总览话题跳转同步全部导航 (82.1133ms)
+UI-08 设置重入及更新胶囊同步导航 {"selected":"update","displayed":["runner","guard","general","update"]}
+  ✖ UI-08 设置重入及更新胶囊同步导航 (80.5733ms)
+  ✔ UI-09 800×540 顶栏 light 更新胶囊不遮挡导航 (494.0227ms)
+  ✔ UI-09 800×540 顶栏 dark 更新胶囊不遮挡导航 (462.4291ms)
+UI-10 最小窗口长 ID 不挤压姓名和操作列，完整 ID 可查看 {"nameWidth":12,"right":913.6875,"wrapRight":786,"title":"","id":"ou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+  ✖ UI-10 最小窗口长 ID 不挤压姓名和操作列，完整 ID 可查看 (300.371ms)
+UI-11 焦点中的非法端口有恢复或明确非法标识 The expression evaluated to a falsy value:
+
+  assert.ok(await evaluate(`(()=>{const i=document.querySelector('#mcpPort');return i.value==='18900'||i.getAttribute('aria-invalid')==='true'})()`))
+
+  ✖ UI-11 焦点中的非法端口有恢复或明确非法标识 (95.2983ms)
+UI-12 未配置飞书有就地配置入口 The expression evaluated to a falsy value:
+
+  assert.ok(await evaluate('[...document.querySelectorAll("#rowFeishu button")].some(b=>/配置|凭证/.test(b.textContent))'))
+
+  ✖ UI-12 未配置飞书有就地配置入口 (140.6518ms)
+UI-13 草稿测试流程明确，不连接真实飞书 The input did not match the regular expression /先保存/. Input:
+
+''
+
+  ✖ UI-13 草稿测试流程明确，不连接真实飞书 (419.7572ms)
+UI-14 凭证保存后指令失败明确部分成功 The input did not match the regular expression /凭证.{0,12}(已保存|已生效|成功)/. Input:
+
+'操作失败：测试指令写入失败\n' +
+  '  \n' +
+  '    \n' +
+  '      编辑飞书自建应用凭证\n' +
+  '      ✕\n' +
+  '    \n' +
+  '    \n' +
+  '      App ID\n' +
+  '      \n' +
+  '\n' +
+  '      App Secret\n' +
+  '      \n' +
+  '        \n' +
+  '        仅保存于本机 secrets.json（0600 权限），导出团队配置时自动剥离。\n' +
+  '      \n' +
+  '\n' +
+  '      机器人名称\n' +
+  '      \n' +
+  '\n' +
+  '      只读协作指令\n' +
+  '      \n' +
+  '        \n' +
+  '      \n' +
+  '    \n' +
+  '    \n' +
+  '      测试连通性\n' +
+  '      \n' +
+  '        取消\n' +
+  '        保存\n' +
+  '      \n' +
+  '    \n' +
+  '  \n'
+
+  ✖ UI-14 凭证保存后指令失败明确部分成功 (674.0335ms)
+UI-15 初始资源读取失败持久呈现 The expression evaluated to a falsy value:
+
+  assert.ok(await evaluate('[...document.querySelectorAll("[role=status],#view-activity")].some(e=>e.getClientRects().length && !e.closest("#toast") && /读取失败|加载失败|无法读取|重试/.test(e.textContent))'))
+
+  ✖ UI-15 初始资源读取失败持久呈现 (2573.8197ms)
+UI-15 陈旧凭证禁止保存，SSE 重连后重新读取 等待超时：#resourceStatus 包含 显示旧数据（false）
+  ✖ UI-15 陈旧凭证禁止保存，SSE 重连后重新读取 (7596.589ms)
+UI-16 非总览审批事件有持续入口 The expression evaluated to a falsy value:
+
+  assert.ok(await evaluate('[...document.querySelectorAll("button,a,[role=status]")].some(e=>e.getClientRects().length && !e.closest("#toast") && /待确认|发送确认|审批/.test(e.textContent))'))
+
+  ✖ UI-16 非总览审批事件有持续入口 (2547.3486ms)
+UI-17 待拍板展开有主行动提示，表格查看定位并展开 The input did not match the regular expression /拍板/. Input:
+
+'在飞书中打开 ↗'
+
+  ✖ UI-17 待拍板展开有主行动提示，表格查看定位并展开 (87.7789ms)
+UI-19 侧栏 MCP 标签不裁断 {"text":"MCP http://127.0.0.1:18900/mcp","right":198.1875,"container":212,"scroll":164,"width":164}
+  ✖ UI-19 侧栏 MCP 标签不裁断 (85.8007ms)
+UI-20 后端搜索、禁用提示、群组计数及无匹配反馈 The input did not match the regular expression /即将支持/. Input:
+
+'\n' +
+  '      \n' +
+  '        ✓\n' +
+  '        T3 Code\n' +
+  '        本地执行后端\n' +
+  '      \n' +
+  '    \n' +
+  '      \n' +
+  '        \n' +
+  '        ACP\n' +
+  '        \n' +
+  '      \n' +
+  '    \n' +
+  '      \n' +
+  '        \n' +
+  '        CLI\n' +
+  '        \n' +
+  '      \n' +
+  '    '
+
+  ✖ UI-20 后端搜索、禁用提示、群组计数及无匹配反馈 (82.7489ms)
+UI-21 保留用户展开的侧栏菜单 Expected values to be strictly equal:
+
+'false' !== 'true'
+
+  ✖ UI-21 保留用户展开的侧栏菜单 (91.7356ms)
+UI-22 等待安装顶栏有重启提示，配置标签不折行 The input did not match the regular expression /重启|安装/. Input:
+
+'↑ 更新'
+
+  ✖ UI-22 等待安装顶栏有重启提示，配置标签不折行 (137.4652ms)
+UI-23 快捷面板版本号及退出冲突任务数量 The input did not match the regular expression /1\.0\.0/. Input:
+
+'\n' +
+  '  \n' +
+  '    \n' +
+  '      ● kitchen pass\n' +
+  '    \n' +
+  '    收起\n' +
+  '  \n' +
+  '  \n' +
+  '    \n' +
+  '      飞书监听监听中 · 今日 2 个话题\n' +
+  '      \n' +
+  '    \n' +
+  '    \n' +
+  '      本地 MCPhttp://127.0.0.1:18900/mcp\n' +
+  '      复制\n' +
+  '    \n' +
+  '  \n' +
+  '  \n' +
+  '    关窗驻留托盘\n' +
+  '    退出\n' +
+  '  \n'
+
+  ✖ UI-23 快捷面板版本号及退出冲突任务数量 (79.9912ms)
+UI-24 真实总人数、缺失元数据说明、相对时间及轮次警示 The input did not match the regular expression /2\s*(人|位|名|个成员)/. Input:
+
+'\n' +
+  '        \n' +
+  '          飞书自建应用\n' +
+  '          \n' +
+  '            测试连接\n' +
+  '            编辑凭证…\n' +
+  '          \n' +
+  '        \n' +
+  '        \n' +
+  '          \n' +
+  '            \n' +
+  '              \n' +
+  '                本机机器人\n' +
+  '                已配置密钥\n' +
+  '                企业自建应用\n' +
+  '              \n' +
+  '              App ID: cli_test · bot_open_id: ou_self\n' +
+  '            \n' +
+  '            \n' +
+  '              文档授权暂未开放\n' +
+  '            \n' +
+  '          \n' +
+  '        \n' +
+  '\n' +
+  '        \n' +
+  '          协作群白名单\n' +
+  '          仅开启群内 @我 触发\n' +
+  '        \n' +
+  '        测试群chat1\n' +
+  '\n' +
+  '        \n' +
+  '          团队通讯录\n' +
+  '          \n' +
+  '            \n' +
+  '              表格\n' +
+  '              列表\n' +
+  '            \n' +
+  '            ＋ 添加成员\n' +
+  '            导出脱敏 JSON\n' +
+  '            导入\n' +
+  '            同步\n' +
+  '          \n' +
+  '        \n' +
+  '        同事对应机器人bot_open_iduser_open_id操作成员甲甲甲-AIou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaou_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb编辑删除成员乙甲甲-AIou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaou_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb编辑删除\n' +
+  '        成员甲甲-AI甲 · ou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa编辑删除成员乙甲-AI甲 · ou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa编辑删除\n' +
+  '      '
+
+  ✖ UI-24 真实总人数、缺失元数据说明、相对时间及轮次警示 (77.0479ms)
+UI-25 单选控件有可访问选中状态 The expression evaluated to a falsy value:
+
+  assert.ok(await evaluate(`(()=>{const e=document.querySelector('#themeSeg .on');return ['aria-pressed','aria-checked','aria-selected'].some(a=>e.getAttribute(a)==='true')})()`))
+
+  ✖ UI-25 单选控件有可访问选中状态 (140.9126ms)
+UI-18 写入期间可观察的禁用或进度，刷新失败不冒充成功 The expression evaluated to a falsy value:
+
+  assert.ok(await evaluate(`(()=>{const e=document.querySelector('[data-turns="2"]');return e.disabled || e.getAttribute('aria-disabled')==='true' || [...document.querySelectorAll('[role=status]')].some(e=>e.getClientRects().length&&/保存中|正在保存/.test(e.textContent))})()`))
+
+  ✖ UI-18 写入期间可观察的禁用或进度，刷新失败不冒充成功 (840.8196ms)
+✖ UI 审计：本地契约浏览器回归 (50817.0597ms)
+﹣ 真实 Go 离线服务：配置、导入拒绝及端口校验 (0.2294ms) # SKIP
+ℹ tests 34
+ℹ suites 0
+ℹ pass 2
+ℹ fail 31
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 50925.4046
+
+✖ failing tests:
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-01 更新错误持续显示及重试 (7822.4481ms)
+  AssertionError [ERR_ASSERTION]: 等待超时：#updateState 包含 更新失败（false）
+      at until (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:79:10)
+      at async file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:144:84
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:142:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-01 自动更新 12 态与操作按钮矩阵（无真实安装） (8292.9265ms)
+  AssertionError [ERR_ASSERTION]: 等待超时：#updateState 包含 更新失败（false）
+      at until (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:79:10)
+      at async file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:149:157
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:146:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-03 删除必须可在网页确认且拒绝不写入（非原生实测） (122.9382ms)
+  AssertionError [ERR_ASSERTION]: 应展示可访问的删除确认
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:156:12
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:152:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-04 全部话题重置搜索、筛选和导航 (139.1604ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /外部文字/. Input:
+  
+  '\n    \n    另一话题✓ 已收敛成员甲 · local1 · 0.4 秒 · 2023/11/15 06:13:201/4'
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:160:12
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:158:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '\n    \n    另一话题✓ 已收敛成员甲 · local1 · 0.4 秒 · 2023/11/15 06:13:201/4',
+    expected: /外部文字/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-05 导入覆盖前有确认，未确认无写请求 (626.1336ms)
+  AssertionError [ERR_ASSERTION]: 确认前不可整体覆盖
+  
+  1 !== 0
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:165:12
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:162:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-05 确认后的慢速预检仍可取消，不执行旧授权 (7578.3502ms)
+  AssertionError [ERR_ASSERTION]: 等待超时：导入预览（false）
+      at until (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:79:10)
+      at async file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:170:5
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:167:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-05 预览后团队配置变更时拒绝覆盖 (7606.881ms)
+  AssertionError [ERR_ASSERTION]: 等待超时：导入预览（false）
+      at until (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:79:10)
+      at async file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:175:266
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:173:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-06 隐藏侧栏、折叠菜单不可进入键盘焦点 (83.135ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:179:67
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:178:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-06 弹窗焦点进入、Tab 约束、关闭恢复 (325.0736ms)
+  AssertionError [ERR_ASSERTION]: 焦点不得落在背景
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:185:34
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:183:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-06 话题行可键盘访问 (82.0395ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(await evaluate('document.querySelector("#activityListWrap [data-toggle-topic]").tabIndex>=0'))
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:188:72
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:188:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-06 菜单支持键盘选择 (183.0973ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(await evaluate('document.querySelector("#popover").contains(document.activeElement)'))
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:189:138
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:189:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-07 总览话题跳转同步全部导航 (82.1133ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  'done' !== 'all'
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:190:190
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:190:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'done',
+    expected: 'all',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-08 设置重入及更新胶囊同步导航 (80.5733ms)
+  AssertionError [ERR_ASSERTION]: {"selected":"update","displayed":["runner","guard","general","update"]}
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:191:252
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:191:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-10 最小窗口长 ID 不挤压姓名和操作列，完整 ID 可查看 (300.371ms)
+  AssertionError [ERR_ASSERTION]: {"nameWidth":12,"right":913.6875,"wrapRight":786,"title":"","id":"ou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:196:641
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:196:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-11 焦点中的非法端口有恢复或明确非法标识 (95.2983ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(await evaluate(`(()=>{const i=document.querySelector('#mcpPort');return i.value==='18900'||i.getAttribute('aria-invalid')==='true'})()`))
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:197:206
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:197:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-12 未配置飞书有就地配置入口 (140.6518ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(await evaluate('[...document.querySelectorAll("#rowFeishu button")].some(b=>/配置|凭证/.test(b.textContent))'))
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:198:174
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:198:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-13 草稿测试流程明确，不连接真实飞书 (419.7572ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /先保存/. Input:
+  
+  ''
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:199:386
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:199:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: /先保存/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-14 凭证保存后指令失败明确部分成功 (674.0335ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /凭证.{0,12}(已保存|已生效|成功)/. Input:
+  
+  '操作失败：测试指令写入失败\n' +
+    '  \n' +
+    '    \n' +
+    '      编辑飞书自建应用凭证\n' +
+    '      ✕\n' +
+    '    \n' +
+    '    \n' +
+    '      App ID\n' +
+    '      \n' +
+    '\n' +
+    '      App Secret\n' +
+    '      \n' +
+    '        \n' +
+    '        仅保存于本机 secrets.json（0600 权限），导出团队配置时自动剥离。\n' +
+    '      \n' +
+    '\n' +
+    '      机器人名称\n' +
+    '      \n' +
+    '\n' +
+    '      只读协作指令\n' +
+    '      \n' +
+    '        \n' +
+    '      \n' +
+    '    \n' +
+    '    \n' +
+    '      测试连通性\n' +
+    '      \n' +
+    '        取消\n' +
+    '        保存\n' +
+    '      \n' +
+    '    \n' +
+    '  \n'
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:200:366
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:200:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '操作失败：测试指令写入失败\n  \n    \n      编辑飞书自建应用凭证\n      ✕\n    \n    \n      App ID\n      \n\n      App Secret\n      \n        \n        仅保存于本机 secrets.json（0600 权限），导出团队配置时自动剥离。\n      \n\n      机器人名称\n      \n\n      只读协作指令\n      \n        \n      \n    \n    \n      测试连通性\n      \n        取消\n        保存\n      \n    \n  \n',
+    expected: /凭证.{0,12}(已保存|已生效|成功)/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-15 初始资源读取失败持久呈现 (2573.8197ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(await evaluate('[...document.querySelectorAll("[role=status],#view-activity")].some(e=>e.getClientRects().length && !e.closest("#toast") && /读取失败|加载失败|无法读取|重试/.test(e.textContent))'))
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:201:182
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:201:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-15 陈旧凭证禁止保存，SSE 重连后重新读取 (7596.589ms)
+  AssertionError [ERR_ASSERTION]: 等待超时：#resourceStatus 包含 显示旧数据（false）
+      at until (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:79:10)
+      at async file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:203:188
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:202:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-16 非总览审批事件有持续入口 (2547.3486ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(await evaluate('[...document.querySelectorAll("button,a,[role=status]")].some(e=>e.getClientRects().length && !e.closest("#toast") && /待确认|发送确认|审批/.test(e.textContent))'))
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:207:221
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:207:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-17 待拍板展开有主行动提示，表格查看定位并展开 (87.7789ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /拍板/. Input:
+  
+  '在飞书中打开 ↗'
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:208:191
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:208:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '在飞书中打开 ↗',
+    expected: /拍板/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-19 侧栏 MCP 标签不裁断 (85.8007ms)
+  AssertionError [ERR_ASSERTION]: {"text":"MCP http://127.0.0.1:18900/mcp","right":198.1875,"container":212,"scroll":164,"width":164}
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:209:343
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:209:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-20 后端搜索、禁用提示、群组计数及无匹配反馈 (82.7489ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /即将支持/. Input:
+  
+  '\n' +
+    '      \n' +
+    '        ✓\n' +
+    '        T3 Code\n' +
+    '        本地执行后端\n' +
+    '      \n' +
+    '    \n' +
+    '      \n' +
+    '        \n' +
+    '        ACP\n' +
+    '        \n' +
+    '      \n' +
+    '    \n' +
+    '      \n' +
+    '        \n' +
+    '        CLI\n' +
+    '        \n' +
+    '      \n' +
+    '    '
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:210:89
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:210:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '\n      \n        ✓\n        T3 Code\n        本地执行后端\n      \n    \n      \n        \n        ACP\n        \n      \n    \n      \n        \n        CLI\n        \n      \n    ',
+    expected: /即将支持/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-21 保留用户展开的侧栏菜单 (91.7356ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  'false' !== 'true'
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:211:98
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:211:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'false',
+    expected: 'true',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-22 等待安装顶栏有重启提示，配置标签不折行 (137.4652ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /重启|安装/. Input:
+  
+  '↑ 更新'
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:212:143
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:212:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '↑ 更新',
+    expected: /重启|安装/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-23 快捷面板版本号及退出冲突任务数量 (79.9912ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /1\.0\.0/. Input:
+  
+  '\n' +
+    '  \n' +
+    '    \n' +
+    '      ● kitchen pass\n' +
+    '    \n' +
+    '    收起\n' +
+    '  \n' +
+    '  \n' +
+    '    \n' +
+    '      飞书监听监听中 · 今日 2 个话题\n' +
+    '      \n' +
+    '    \n' +
+    '    \n' +
+    '      本地 MCPhttp://127.0.0.1:18900/mcp\n' +
+    '      复制\n' +
+    '    \n' +
+    '  \n' +
+    '  \n' +
+    '    关窗驻留托盘\n' +
+    '    退出\n' +
+    '  \n'
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:213:81
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:213:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '\n  \n    \n      ● kitchen pass\n    \n    收起\n  \n  \n    \n      飞书监听监听中 · 今日 2 个话题\n      \n    \n    \n      本地 MCPhttp://127.0.0.1:18900/mcp\n      复制\n    \n  \n  \n    关窗驻留托盘\n    退出\n  \n',
+    expected: /1\.0\.0/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-24 真实总人数、缺失元数据说明、相对时间及轮次警示 (77.0479ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /2\s*(人|位|名|个成员)/. Input:
+  
+  '\n' +
+    '        \n' +
+    '          飞书自建应用\n' +
+    '          \n' +
+    '            测试连接\n' +
+    '            编辑凭证…\n' +
+    '          \n' +
+    '        \n' +
+    '        \n' +
+    '          \n' +
+    '            \n' +
+    '              \n' +
+    '                本机机器人\n' +
+    '                已配置密钥\n' +
+    '                企业自建应用\n' +
+    '              \n' +
+    '              App ID: cli_test · bot_open_id: ou_self\n' +
+    '            \n' +
+    '            \n' +
+    '              文档授权暂未开放\n' +
+    '            \n' +
+    '          \n' +
+    '        \n' +
+    '\n' +
+    '        \n' +
+    '          协作群白名单\n' +
+    '          仅开启群内 @我 触发\n' +
+    '        \n' +
+    '        测试群chat1\n' +
+    '\n' +
+    '        \n' +
+    '          团队通讯录\n' +
+    '          \n' +
+    '            \n' +
+    '              表格\n' +
+    '              列表\n' +
+    '            \n' +
+    '            ＋ 添加成员\n' +
+    '            导出脱敏 JSON\n' +
+    '            导入\n' +
+    '            同步\n' +
+    '          \n' +
+    '        \n' +
+    '        同事对应机器人bot_open_iduser_open_id操作成员甲甲甲-AIou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaou_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb编辑删除成员乙甲甲-AIou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaou_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb编辑删除\n' +
+    '        成员甲甲-AI甲 · ou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa编辑删除成员乙甲-AI甲 · ou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa编辑删除\n' +
+    '      '
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:214:85
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:214:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '\n        \n          飞书自建应用\n          \n            测试连接\n            编辑凭证…\n          \n        \n        \n          \n            \n              \n                本机机器人\n                已配置密钥\n                企业自建应用\n              \n              App ID: cli_test · bot_open_id: ou_self\n            \n            \n              文档授权暂未开放\n            \n          \n        \n\n        \n          协作群白名单\n          仅开启群内 @我 触发\n        \n        测试群chat1\n\n        \n          团队通讯录\n          \n            \n              表格\n              列表\n            \n            ＋ 添加成员\n            导出脱敏 JSON\n            导入\n            同步\n          \n        \n        同事对应机器人bot_open_iduser_open_id操作成员甲甲甲-AIou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaou_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb编辑删除成员乙甲甲-AIou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaou_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb编辑删除\n        成员甲甲-AI甲 · ou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa编辑删除成员乙甲-AI甲 · ou_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa编辑删除\n      ',
+    expected: /2\s*(人|位|名|个成员)/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-25 单选控件有可访问选中状态 (140.9126ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(await evaluate(`(()=>{const e=document.querySelector('#themeSeg .on');return ['aria-pressed','aria-checked','aria-selected'].some(a=>e.getAttribute(a)==='true')})()`))
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:215:298
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:215:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at internal\gui\uitest\audit.test.mjs:141:38
+✖ UI-18 写入期间可观察的禁用或进度，刷新失败不冒充成功 (840.8196ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(await evaluate(`(()=>{const e=document.querySelector('[data-turns="2"]');return e.disabled || e.getAttribute('aria-disabled')==='true' || [...document.querySelectorAll('[role=status]')].some(e=>e.getClientRects().length&&/保存中|正在保存/.test(e.textContent))})()`))
+  
+      at file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:218:17
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:141:76)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async TestContext.<anonymous> (file:///C:/Users/14141/develop/worktree/kitchen-pass/main/internal/gui/uitest/audit.test.mjs:216:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

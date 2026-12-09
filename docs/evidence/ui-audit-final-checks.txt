@@ -1,0 +1,23 @@
+?   	github.com/liuzhiyong-alt/kitchen-pass	[no test files]
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	(cached)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/appdir	(cached)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/autostart	(cached)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/bridge	(cached)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/config	(cached)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/desktop	(cached)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/feishu	(cached)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/gui	0.398s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/mcpserver	(cached)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/runner	(cached)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/singleinstance	(cached)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/store	(cached)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/update	(cached)
+✔ 五页真实浏览器交互、SSE、失败反馈及凭证脱敏 (2862.3613ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3031.1582

@@ -3,7 +3,8 @@ const state = {
   view: 'overview', overview: null, topics: [], messages: [], feishu: null,
   settings: null, mcp: null, update: null, filter: 'all', groupFilter: 'all',
   search: '', topicMode: 'list', teamMode: 'table', sortKey: 'turns', sortDir: -1,
-  expandedTopicId: null, messageState: '', memberId: null
+  expandedTopicId: null, messageState: '', memberId: null, settingsTab: 'runner',
+  resources: {}, eventStatus: 'connecting', saveStatus: ''
 };
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -29,7 +30,8 @@ async function request(path, method = 'GET', body, sensitive = false) {
   const raw = await response.text();
   let data = null;
   try { data = raw ? JSON.parse(raw) : null; } catch { /* 非 JSON 时使用 HTTP 状态。 */ }
-  if (!response.ok || data?.error) {
+  // 更新状态中的 error 是业务状态，而非 HTTP 请求失败。
+  if (!response.ok || data === null || (data?.error && !(path === 'update/status' && response.ok && data.status === 'error'))) {
     const error = new Error(!sensitive && data?.error ? String(data.error) : `请求失败（HTTP ${response.status}）`);
     error.status = response.status;
     error.details = sensitive ? null : data;
@@ -39,17 +41,28 @@ async function request(path, method = 'GET', body, sensitive = false) {
 }
 
 // 同一资源只应用最新读取结果，避免慢请求覆盖 SSE 更新后的状态。
-const versions = {};
-async function load(key, path, render) {
+const versions = {}, pendingReads = {};
+function load(key, path, render) {
   const version = versions[key] = (versions[key] || 0) + 1;
+  return pendingReads[key] = readResource(key,path,render,version);
+}
+// 被 SSE 取代的读取等待最新结果，避免错误报告写后刷新失败。
+async function readResource(key,path,render,version) {
+  const previous = state.resources[key];
+  state.resources[key] = {...previous,phase:'loading',loaded:previous?.loaded || false};
+  renderResourceStatus();
   try {
     const value = await request(path,'GET',undefined,key === 'feishu');
-    if (versions[key] !== version) return;
+    if (versions[key] !== version) return pendingReads[key];
     state[key] = value;
+    state.resources[key] = {phase:'ready',loaded:true};
     render();
+    return true;
   } catch (error) {
-    if (versions[key] === version) showToast(`读取失败：${error.message}`);
-  }
+    if (versions[key] !== version) return pendingReads[key];
+    state.resources[key] = {phase:'error',loaded:previous?.loaded || false,error:error.message};
+    return false;
+  } finally { renderResourceStatus(); syncBusyControls(); }
 }
 const refresh = {
   overview: () => load('overview','overview',renderStatus),
@@ -60,20 +73,34 @@ const refresh = {
   update: () => load('update','update/status',renderUpdate)
 };
 
-// 更新成功后再读取持久状态；失败时保留已加载的值，不做乐观成功反馈。
+// 写入失败与写入成功但刷新失败是两个不同结果。
 let changing = false;
+const writeSelectors = '#modeField,#feishuSwitch,#traySwitch,#topListenBtn,#refreshBtn,#fmSaveBtn,#fmTestBtn,#testFeishuBtn,#mmSaveBtn,#syncTeamBtn,#importTeamBtn,#mcpPort,#runnerPort,#guardPrompt,#mirrorPrefix,#feedURL,#updateCheck,#updateDownload,#updateApply,#updateDismiss,#themeBtn,#sideToggleA,#sideToggleB,#view-settings .segs button,#view-settings .switch,#mcpBindSeg button,[data-approval],[data-gsw],[data-delete-member],[data-act-reset],[data-act-pause],#confirmAction';
+function syncBusyControls() {
+  all(writeSelectors).forEach(b => {
+    if (changing && !b.disabled) { b.disabled = true; b.dataset.busyDisabled = 'true'; }
+    else if (!changing && b.dataset.busyDisabled) { b.disabled = false; delete b.dataset.busyDisabled; }
+  });
+}
+function setChanging(on) {
+  changing = on; syncBusyControls(); renderResourceStatus();
+}
 async function mutate(path, method, body, keys, success, sensitive = false) {
   if (changing) { showToast('正在保存，请稍后'); return false; }
-  changing = true;
+  state.saveStatus = ''; setChanging(true);
   try {
     await request(path, method, body, sensitive);
-    await Promise.all(keys.map(k => refresh[k]()));
-    if (success) showToast(success);
+    const results = await Promise.all(keys.map(k => refresh[k]()));
+    if (results.includes(false)) {
+      state.saveStatus = '操作已提交，但刷新失败；显示的数据可能已过期。';
+      showToast(state.saveStatus);
+    } else if (success) showToast(success);
     return true;
   } catch (error) {
-    showToast(`操作失败：${error.message}`);
+    state.saveStatus = `操作失败：${error.message}`;
+    showToast(state.saveStatus);
     return false;
-  } finally { changing = false; }
+  } finally { setChanging(false); renderUpdate(); }
 }
 
 // 展开时请求真实消息，切换话题后丢弃旧响应。
@@ -98,11 +125,12 @@ async function loadMessages() {
 // EventSource 自带断线重连；事件仅触发资源失效，不直接信任事件载荷。
 function connectEvents() {
   const events = new EventSource('/api/events');
-  events.addEventListener('open', () => Object.values(refresh).forEach(fn => fn()));
+  events.addEventListener('open', () => { state.eventStatus = 'connected'; renderResourceStatus(); Object.values(refresh).forEach(fn => fn()); });
+  events.addEventListener('error', () => { state.eventStatus = 'reconnecting'; renderResourceStatus(); });
   events.addEventListener('status.changed', () => { refresh.overview(); refresh.feishu(); });
   events.addEventListener('topic.updated', () => { refresh.topics(); refresh.overview(); loadMessages(); });
   events.addEventListener('mcp.called', () => { refresh.mcp(); refresh.overview(); });
-  events.addEventListener('approval.changed', () => { refresh.overview(); showToast('发送确认状态已更新，请查看总览'); });
+  events.addEventListener('approval.changed', () => { refresh.overview(); });
   events.addEventListener('update.changed', refresh.update);
   events.addEventListener('app.draining', () => showToast('正在等待活跃话题处理完成后退出'));
   events.addEventListener('app.quit.confirm', () => quit());

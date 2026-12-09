@@ -62,7 +62,7 @@
 
     <!-- 底部设置（平滑向上展开/关闭子菜单）+ 本地 MCP 绿点 -->
     <div class="side-foot">
-      <div class="nav-sub-wrap" id="settingsSubWrap">
+      <div class="nav-sub-wrap" id="settingsSubWrap" inert>
         <div class="nav-sub-inner">
           <div class="nav-sub" id="settingsSubNav">
             <button type="button" class="cur" data-set-tab="runner">执行后端</button>
@@ -111,6 +111,7 @@
       </nav>
 
       <div class="top-actions">
+        <button class="pop-btn" id="approvalPill" hidden>待确认发送</button>
         <button class="pop-btn" id="updatePill" hidden>↑ 更新</button><button class="text-btn" id="updateDismiss" hidden aria-label="隐藏更新提醒">×</button>
         <button type="button" class="top-listen" id="topListenBtn" title="点击暂停或恢复飞书监听">
           <span id="topListenDot" style="color:var(--green);">●</span>
@@ -128,6 +129,7 @@
       </div>
     </header>
 
+    <div id="resourceStatus" class="sub" role="status" aria-live="polite">正在读取本机状态…</div>
     <div class="view-wrap">
       <!-- ==================== 1. 总览（极简紧凑，配 Magpie .field 弹出选择器） ==================== -->
       <main class="view" id="view-overview">
@@ -149,6 +151,7 @@
                 <span class="v" id="modeFieldVal">完整模式</span>
                 <span class="chev"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>
               </button>
+              <button type="button" class="text-btn" id="openFeishuModalFromOv">配置飞书 ›</button>
               <button type="button" class="switch" id="feishuSwitch" role="switch" aria-checked="false" aria-label="飞书监听"></button>
             </div>
           </div>
@@ -169,7 +172,7 @@
                 <span class="v" id="runnerFieldVal">T3 Code</span>
                 <span class="chev"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>
               </button>
-              <button type="button" class="text-btn" id="openFeishuModalFromOv">配置 ›</button>
+              <button type="button" class="text-btn" id="openRunnerSettingsFromOv">后端配置 ›</button>
             </div>
           </div>
 
@@ -250,7 +253,7 @@
         <section class="list" id="groupList"></section>
 
         <div class="row-head">
-          <span class="label">团队通讯录</span>
+          <span class="label" id="teamCount">团队通讯录</span>
           <div style="display:flex;align-items:center;gap:6px;">
             <div class="segs" id="teamViewSeg">
               <button type="button" class="on" data-mmode="table">表格</button>
@@ -286,7 +289,7 @@
             <div class="end">
               <div class="segs" id="mcpBindSeg">
                 <button type="button" class="on" data-bind="local">本机</button>
-                <button type="button" data-bind="lan" disabled title="当前版本仅支持本机访问">局域网</button>
+                <button type="button" data-bind="lan" disabled title="当前版本仅支持本机访问">局域网（不可用）</button>
               </div>
             </div>
           </div>
@@ -304,6 +307,7 @@
 
       <!-- ==================== 5. 设置（对齐真机 Magpie 紧凑偏好行） ==================== -->
       <main class="view" id="view-settings" hidden>
+        <label id="settingsSectionLabel">设置分组 <select id="settingsSection" class="inp"><option value="runner">执行后端</option><option value="guard">防失控护栏</option><option value="general">外观与托盘</option><option value="update">自动更新</option></select></label>
         <div class="set-panel" data-panel="runner">
           <div class="row-head" style="margin-bottom:6px;"><span class="label">执行后端</span></div>
           <section class="list">
@@ -312,8 +316,8 @@
               <div class="end">
                 <div class="segs">
                   <button type="button" class="on">T3 Code</button>
-                  <button type="button" disabled style="opacity:.5;cursor:not-allowed;">ACP</button>
-                  <button type="button" disabled style="opacity:.5;cursor:not-allowed;">CLI</button>
+                  <button type="button" disabled style="opacity:.5;cursor:not-allowed;">ACP（即将支持）</button>
+                  <button type="button" disabled style="opacity:.5;cursor:not-allowed;">CLI（即将支持）</button>
                 </div>
               </div>
             </div>
@@ -390,7 +394,7 @@
             <div class="row"><div class="who"><div class="name" id="updateVersion">版本 —</div><div class="sub" id="updateState">读取中</div></div><button class="pop-btn" id="updateCheck">检查更新</button><button class="pop-btn" id="updateDownload" hidden>下载</button><button class="pop-btn" id="updateRelease" hidden>发布页面 ↗</button><button class="pop-btn primary" id="updateApply" hidden>安装并重启</button></div>
             <div class="row"><div class="who">自动检测</div><button class="switch" id="swCheck" role="switch" aria-label="自动检测" aria-checked="false"></button></div>
             <div class="row"><div class="who">自动下载</div><button class="switch" id="swDownload" role="switch" aria-label="自动下载" aria-checked="false"></button></div>
-            <div class="row"><div class="who">安装前需要本机确认<div class="sub">不自动重启</div></div><button class="switch" id="swRestart" role="switch" aria-label="空闲自动重启" aria-checked="false" disabled></button></div>
+            <div class="row"><div class="who">安装前需要本机确认<div class="sub">始终由本机用户确认安装，不自动重启</div></div></div>
             <div class="row"><div class="who">镜像前缀</div><input class="inp mono" id="mirrorPrefix" aria-label="镜像前缀"></div>
             <div class="row"><div class="who">自定义 Feed</div><input class="inp mono" id="feedURL" aria-label="自定义 Feed"></div>
           </section>
@@ -413,7 +417,7 @@
 <div class="tray-pop" id="trayPop" hidden role="dialog" aria-label="托盘快捷面板">
   <div style="display:flex;align-items:center;justify-content:space-between;padding:1px 3px;">
     <span style="display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px;">
-      <span id="trayDot" style="color:var(--green);">●</span> kitchen pass
+      <span id="trayDot" style="color:var(--green);">●</span> kitchen pass <span class="sub" id="trayVersion">版本 —</span>
     </span>
     <button type="button" class="text-btn" id="trayClose">收起</button>
   </div>
@@ -457,9 +461,10 @@
       <div>
         <textarea class="inp mono" id="fmPrompt"></textarea>
       </div>
+      <div class="hint" id="fmTestHint" role="status">测试使用已保存的凭证。修改凭证后先保存，再测试连接。</div>
     </div>
     <div class="bar">
-      <button type="button" class="text-btn" id="fmTestBtn">测试连通性</button>
+      <button type="button" class="text-btn" id="fmTestBtn">测试已保存凭证</button>
       <div style="display:flex;gap:7px;">
         <button type="button" class="pop-btn" data-close-modal="feishuModal">取消</button>
         <button type="button" class="pop-btn primary" id="fmSaveBtn">保存</button>
@@ -518,6 +523,15 @@
         <button type="button" class="pop-btn danger" id="qmForce">强制退出</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ==================== 删除与导入确认（避免依赖 WebView 的 JS confirm） ==================== -->
+<div class="modal" id="confirmModal" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmDetails">
+    <div class="ehead"><span id="confirmTitle">确认操作</span><button type="button" class="icon" data-close-modal="confirmModal" aria-label="关闭">✕</button></div>
+    <div id="confirmDetails" class="editor-body" style="display:block;white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow-y:auto"></div>
+    <div class="bar"><button type="button" class="pop-btn" data-close-modal="confirmModal">取消</button><button type="button" class="pop-btn danger" id="confirmAction">确认</button></div>
   </div>
 </div>
 

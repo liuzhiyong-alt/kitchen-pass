@@ -102,7 +102,8 @@ test('五页真实浏览器交互、SSE、失败反馈及凭证脱敏', {timeout
   const {send,evaluate}=cdp;
   await send('Emulation.setDeviceMetricsOverride',{width:1000,height:760,deviceScaleFactor:1,mobile:false});
   await send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
-  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  // 保存期间真实控件禁用，应等待上一笔写入和重新读取完成后再发起下一次操作。
+  const click = async selector => {await until(()=>evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});return !!e&&!e.disabled})()`),`${selector} 可用`);return evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);};
   const txt = selector => evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent || ''`);
   const waitText = (selector,text) => until(async()=> (await txt(selector)).includes(text),`${selector} 包含 ${text}`);
   const setInput = (selector,val,event='change') => evaluate(`{const el=document.querySelector(${JSON.stringify(selector)});el.value=${JSON.stringify(val)};el.dispatchEvent(new Event(${JSON.stringify(event)},{bubbles:true}));}`);
@@ -135,9 +136,9 @@ test('五页真实浏览器交互、SSE、失败反馈及凭证脱敏', {timeout
   await view('mcp');await waitText('#mcpTools','read_thread');
   mcp.logs.push({client_name:'local',tool_name:'read_thread',summary:fixture,status_code:200,duration_ms:42,created_at:1700000000});emit('mcp.called');await waitText('#mcpLogs',fixture);
   await setInput('#mcpPort','19100');await waitText('#toast','MCP 端口已更新');assert.equal(mcp.port,19100);await screenshot('04-mcp');
-  await view('settings');await click('#maxTurnsSeg [data-turns="6"]');await until(async()=>await evaluate('document.querySelector("#maxTurnsSeg button.on").dataset.turns')==='6','护栏保存');assert.equal(settings.guard.max_bot_turns,6);
-  await click('#themeSeg [data-th="dark"]');await until(async()=>await evaluate('document.documentElement.dataset.theme')==='dark','主题保存');
-  await click('#settingsSubNav [data-set-tab="general"]'); await click('#swNotify'); await until(async()=>settings.ui.notifications===true,'桌面通知偏好保存');
+  await view('settings');await click('#settingsSubNav [data-set-tab="guard"]');await click('#maxTurnsSeg [data-turns="6"]');await until(async()=>await evaluate('document.querySelector("#maxTurnsSeg button.on").dataset.turns')==='6','护栏保存');assert.equal(settings.guard.max_bot_turns,6);
+  await click('#settingsSubNav [data-set-tab="general"]');await click('#themeSeg [data-th="dark"]');await until(async()=>await evaluate('document.documentElement.dataset.theme')==='dark','主题保存');
+  await click('#swNotify'); await until(async()=>settings.ui.notifications===true,'桌面通知偏好保存');
   await click('#settingsSubNav [data-set-tab="update"]');
   await click('#updateCheck');await waitText('#updateState','发现新版本');await waitText('#updateVersion','1.1.0');
   update.status='downloading';update.progress=42;emit('update.changed');await waitText('#updateState','42%');
