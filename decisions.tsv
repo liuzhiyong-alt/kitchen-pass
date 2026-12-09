@@ -4,3 +4,4 @@ ts	phase	decision	why	evidence	result
 2026-12-09T14:45:13+08:00	workspace	仅将 T3 本机 worktreesDirectory 改为 C:\Users\14141\develop\worktree 并备份旧设置	旧路径对应不存在的 Windows 用户；没有必要扩大系统目录权限	~/.t3/userdata/settings.json.worktree-path-backup-20261209-144513	其他设置逐字段相等
 2026-12-09T14:45:22+08:00	workspace	重新通过 T3 委派创建检出	验证运行中的 T3 服务已采用新路径	git worktree list; C:/Users/14141/develop/worktree/code-space/t3-cd93d498-27703b9d22c282ba/kitchen-pass	VERIFIED: 独立检出位于正确的用户目录且基线 bde15b0
 2026-12-09T14:56:59+08:00	ui	合入五页 UI 并在主工作区复跑真实 Chromium 测试	以确认版原型为基准，界面使用同源 API 和 SSE	1aac428; internal/gui/uitest/ui.test.mjs	VERIFIED: 1 test passed；真实后端尚未联调
+2026-12-09T15:01:11+08:00	storage	合入配置、SQLite 数据层并复跑测试	为后续协作状态及 HTTP API 提供稳定契约	85e5655; mise exec -- go test ./internal/appdir ./internal/config ./internal/store -count=1	VERIFIED: 三个 package 通过
