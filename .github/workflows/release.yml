@@ -1,0 +1,72 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            platform: darwin
+            arch: arm64
+            asset: kitchen-pass-darwin-arm64.zip
+          - runner: windows-latest
+            platform: windows
+            arch: amd64
+            asset: kitchen-pass-windows-amd64.exe
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.23.0'
+      - name: Verify updater and feed generation
+        shell: bash
+        run: |
+          go test ./internal/update/...
+          node --test build/release.test.mjs
+      - name: Native release build
+        shell: bash
+        run: node build/release.mjs build '${{ matrix.platform }}' '${{ matrix.arch }}' "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.23.0'
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate checksums and static feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > dist/release-notes.md
+          node build/release.mjs feed dist "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" dist/release-notes.md
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            dist/kitchen-pass-darwin-arm64.zip dist/kitchen-pass-windows-amd64.exe \
+            dist/latest.json dist/checksums.txt
