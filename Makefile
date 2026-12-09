@@ -4,7 +4,11 @@ REPO ?= liuzhiyong-alt/kitchen-pass
 DARWIN_ARCH ?= arm64
 WINDOWS_ARCH ?= amd64
 
-.PHONY: build-darwin build-windows release-feed test-update
+.PHONY: run build-darwin build-windows release-feed test-update
+
+# 本地启动桌面应用，可通过 ARGS 传递启动参数。
+run:
+	mise exec -- go run . $(ARGS)
 
 build-darwin:
 	mise exec -- node build/release.mjs build darwin $(DARWIN_ARCH) $(VERSION)
