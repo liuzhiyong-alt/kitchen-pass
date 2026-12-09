@@ -75,7 +75,7 @@ func confirmDialogs() {
 		fail("重复确认未被拒绝")
 	}
 	user32 := windows.NewLazySystemDLL("user32.dll")
-	button, _, _ := user32.NewProc("GetDlgItem").Call(uintptr(dialog), 7, 0, 0)
+	button, _, _ := user32.NewProc("GetDlgItem").Call(uintptr(dialog), 7)
 	if button == 0 {
 		fail("取消后的测试按钮不存在")
 	}

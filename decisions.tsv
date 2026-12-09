@@ -21,3 +21,4 @@ ts	phase	decision	why	evidence	result
 2026-12-09T16:01:30+08:00	review-recheck	Gemini 独立复核发现 Wails Windows 中文按钮回调无法触发	实际依赖只支持 Yes/No 标签；不能以离线拒绝测试代替原生正向路径	docs/ACCEPTANCE.md#最终复核补充; internal/desktop/confirm_native.go	NOT VERIFIED on 5a64cc6
 2026-12-09T16:01:30+08:00	native-fix	Windows 改用 Win32 数值返回，默认拒绝；取消保留互斥至窗口关闭	修复依赖回调契约，不允许请求超时后错误批准或重复弹窗	internal/desktop/confirm_windows.go; internal/desktop/smoke/confirm_windows.go; docs/evidence/native-confirm-results.txt	VERIFIED: 真实测试窗口 Yes/No/默认焦点/取消全部通过；Mac 原生待验证
 2026-12-09T16:01:30+08:00	final-regression	修复后重跑全仓与发布构建烟测，生成最终 Windows 二进制	实际验证修复没有破坏其他模块	docs/evidence/test-results.txt; dist/kitchen-pass-windows-amd64.exe	VERIFIED: Go 13 package; vet; Node 3; MCP/UI 离线烟测及退出 0
+2026-12-09T16:05:55+08:00	final-review	Gemini 4 Neon High 对 7f337e3 复核原生确认阻断，并独立复跑真实 Win32 测试	确认修复后不会再次发生 Windows 挂起，保留 Mac 静态风险	docs/ACCEPTANCE.md#最终复核补充; docs/evidence/native-confirm-results.txt	VERIFIED: Windows 阻断关闭；Mac INCONCLUSIVE

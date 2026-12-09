@@ -97,4 +97,7 @@ Gemini 4 Neon High 对 `5a64cc6` 独立复跑 Go、vet、Node、离线烟测，�
 - 飞书连接测试和同步团队仍串行持有配置事务锁以避免凭证或群配置在应用结果时变化，可能延迟其他设置操作，保留为已知低优先级权衡。
 - 所有 Go、vet、Node 与 Windows 发布构建离线烟测重新通过，最终产物校验值见 [test-results.txt](evidence/test-results.txt) 的原生确认修复后回归。
 
+- 第三次独立复核由 Gemini 4 Neon High 在 `7f337e3` 完成，结论 VERIFIED。独立复跑 `go test -v -count=1 ./internal/desktop ./internal/gui` 和 `go run -tags desktop_smoke ./internal/desktop/smoke` 均退出 0，真实原生确认的 Yes、No、默认拒绝及取消测试通过，未发现新 Windows 阻断。
+- macOS 静态复核发现，Wails Sheet 若通过非按钮方式关闭且未派发回调，可能持续保持确认互斥直到应用重启；仍需 macOS 实机复验。该情形不会授权外发或安装。
+
 测试期间未发送真实飞书消息、未修改用户开机启动项、未执行真实更新安装，也未推送代码或触发发布。
