@@ -1,0 +1,300 @@
+package gui
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/config"
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/store"
+)
+
+// Health 表示已探测的服务状态，不把配置完成误当作在线。
+type Health struct {
+	FeishuConnected bool  `json:"feishu_connected"`
+	T3Ready         bool  `json:"t3_ready"`
+	T3Port          int   `json:"t3_port"`
+	NoiseCount      int64 `json:"noise_count"`
+	Active          int   `json:"active"`
+}
+
+// Operations 将真实外部服务与桌面生命周期连接到 HTTP 接口。
+type Operations struct {
+	Health             func() Health
+	Recheck            func(context.Context) error
+	FeishuTest         func(context.Context) error
+	TeamSync           func(context.Context) error
+	ConfigChanged      func(context.Context, config.Config, config.Config) error
+	CredentialsChanged func()
+	MCPTools           func() any
+	UpdateStatus       func() any
+	UpdateAction       func(context.Context, string, bool) error
+	Quit               func(context.Context, bool, bool) error
+	Show               func()
+}
+
+// API 持有管理接口共享的本地状态与外部操作接缝。
+type API struct {
+	Config   *config.Manager
+	Store    *store.Store
+	Events   *Events
+	Ops      Operations
+	MCP      http.Handler
+	configMu sync.Mutex
+}
+
+// Handler 注册正式五页接口、SSE、MCP 与内嵌资源。
+func (a *API) Handler() http.Handler {
+	m := http.NewServeMux()
+	m.Handle("GET /api/events", a.Events)
+	m.HandleFunc("GET /api/overview", a.overview)
+	m.HandleFunc("POST /api/listen", a.listen)
+	m.HandleFunc("POST /api/health/recheck", a.recheck)
+	m.HandleFunc("GET /api/topics", a.topics)
+	m.HandleFunc("GET /api/topics/{id}/messages", a.messages)
+	m.HandleFunc("POST /api/topics/{id}/reset-turns", a.resetTurns)
+	m.HandleFunc("POST /api/topics/{id}/pause", a.pauseTopic)
+	m.HandleFunc("GET /api/feishu", a.feishu)
+	m.HandleFunc("PUT /api/feishu/credentials", a.credentials)
+	m.HandleFunc("POST /api/feishu/test", a.testFeishu)
+	m.HandleFunc("PUT /api/feishu/groups/{id}", a.group)
+	m.HandleFunc("POST /api/feishu/team", a.team)
+	m.HandleFunc("DELETE /api/feishu/team/{id}", a.deleteTeam)
+	m.HandleFunc("POST /api/feishu/team/sync", a.syncTeam)
+	m.HandleFunc("GET /api/feishu/team/export", a.exportTeam)
+	m.HandleFunc("POST /api/feishu/team/import", a.importTeam)
+	m.HandleFunc("GET /api/mcp/status", a.mcpStatus)
+	m.HandleFunc("PUT /api/mcp/config", a.mcpConfig)
+	m.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) { JSON(w, 200, a.Config.Snapshot()) })
+	m.HandleFunc("PUT /api/settings", a.settings)
+	m.HandleFunc("GET /api/update/status", a.updateStatus)
+	for _, action := range []string{"check", "download", "apply", "dismiss"} {
+		m.HandleFunc("POST /api/update/"+action, a.updateAction(action))
+	}
+	m.HandleFunc("POST /api/app/quit", a.quit)
+	m.HandleFunc("POST /api/app/show", a.show)
+	if a.MCP != nil {
+		m.Handle("/mcp", a.MCP)
+	}
+	m.Handle("GET /", Assets())
+	return LocalOnly(m)
+}
+
+// fail 返回统一错误对象，不回显请求密钥或外部原始响应。
+func fail(w http.ResponseWriter, status int, message string) {
+	JSON(w, status, map[string]string{"error": message})
+}
+
+// complete 在成功提交后发出资源失效事件。
+func (a *API) complete(w http.ResponseWriter, event string) {
+	a.Events.Publish(event)
+	JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// health 读取当前服务探测状态。
+func (a *API) health() Health {
+	if a.Ops.Health != nil {
+		return a.Ops.Health()
+	}
+	return Health{}
+}
+
+// overview 汇总实际数据库记录和服务健康状态。
+func (a *API) overview(w http.ResponseWriter, r *http.Request) {
+	c := a.Config.Snapshot()
+	h := a.health()
+	topics, err := a.Store.ListThreads(r.Context(), store.TopicFilter{})
+	if err != nil {
+		fail(w, 500, "读取话题失败")
+		return
+	}
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).UnixMilli()
+	var count, escalated, measured int
+	var sum int64
+	for _, t := range topics {
+		if t.Status == store.StatusEscalated {
+			escalated++
+		}
+		if t.CreatedAt >= today {
+			count++
+			if t.LastDurationMS > 0 {
+				sum += t.LastDurationMS
+				measured++
+			}
+		}
+	}
+	var average int64
+	if measured > 0 {
+		average = sum / int64(measured)
+	}
+	JSON(w, 200, struct {
+		Health
+		Mode        string `json:"mode"`
+		Listening   bool   `json:"listening"`
+		MCPURL      string `json:"mcp_url"`
+		TopicsToday int    `json:"topics_today"`
+		Average     int64  `json:"average_duration_ms"`
+		Escalated   int    `json:"escalated"`
+	}{h, c.Mode, c.Listening, mcpURL(c.MCP.Port), count, average, escalated})
+}
+
+// mcpURL 返回当前本地客户端连接地址。
+func mcpURL(port int) string { return fmt.Sprintf("http://127.0.0.1:%d/mcp", port) }
+
+// recheck 执行真实健康探测，并通知前端刷新。
+func (a *API) recheck(w http.ResponseWriter, r *http.Request) {
+	a.run(w, r, a.Ops.Recheck, "status.changed")
+}
+
+// run 执行注入的外部操作，没有实现时明确报告不可用。
+func (a *API) run(w http.ResponseWriter, r *http.Request, op func(context.Context) error, event string) {
+	if op == nil {
+		fail(w, 503, "该服务尚未就绪")
+		return
+	}
+	if err := op(r.Context()); err != nil {
+		fail(w, 502, "服务操作失败，请检查配置和连接状态")
+		return
+	}
+	a.complete(w, event)
+}
+
+// topics 提供筛选与排序后的话题列表。
+func (a *API) topics(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	result, err := a.Store.ListThreads(r.Context(), store.TopicFilter{Status: q.Get("status"), Group: q.Get("group"), Q: q.Get("q"), Sort: q.Get("sort"), Dir: q.Get("dir")})
+	if err != nil {
+		fail(w, 500, "读取话题失败")
+		return
+	}
+	if result == nil {
+		result = []store.ThreadMapping{}
+	}
+	JSON(w, 200, result)
+}
+
+// messages 读取指定话题的持久化对话记录。
+func (a *API) messages(w http.ResponseWriter, r *http.Request) {
+	result, err := a.Store.ListTopicMessages(r.Context(), r.PathValue("id"), 0)
+	if err != nil {
+		fail(w, 500, "读取消息失败")
+		return
+	}
+	if result == nil {
+		result = []store.TopicMessage{}
+	}
+	JSON(w, 200, result)
+}
+
+// resetTurns 恢复话题轮次状态。
+func (a *API) resetTurns(w http.ResponseWriter, r *http.Request) {
+	if err := a.Store.ResetTurns(r.Context(), r.PathValue("id")); err != nil {
+		fail(w, 404, "话题不存在或无法更新")
+		return
+	}
+	a.complete(w, "topic.updated")
+}
+
+// pauseTopic 切换指定话题的暂停状态。
+func (a *API) pauseTopic(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	t, err := a.Store.GetThread(r.Context(), id)
+	if err != nil {
+		fail(w, 404, "话题不存在")
+		return
+	}
+	if err = a.Store.SetPaused(r.Context(), id, t.Status != store.StatusPaused); err != nil {
+		fail(w, 500, "话题状态更新失败")
+		return
+	}
+	a.complete(w, "topic.updated")
+}
+
+// mcpStatus 返回工具描述及最近 50 条审计记录。
+func (a *API) mcpStatus(w http.ResponseWriter, r *http.Request) {
+	c := a.Config.Snapshot().MCP
+	logs, err := a.Store.ListMCPCallLogs(r.Context(), 50)
+	if err != nil {
+		fail(w, 500, "读取 MCP 记录失败")
+		return
+	}
+	if logs == nil {
+		logs = []store.MCPCallLog{}
+	}
+	var tools any = []any{}
+	if a.Ops.MCPTools != nil {
+		tools = a.Ops.MCPTools()
+	}
+	JSON(w, 200, map[string]any{"bind": c.Bind, "port": c.Port, "url": mcpURL(c.Port), "tools": tools, "logs": logs})
+}
+
+// updateStatus 返回真实更新器状态；开发构建没有升级候选。
+func (a *API) updateStatus(w http.ResponseWriter, r *http.Request) {
+	if a.Ops.UpdateStatus == nil {
+		JSON(w, 200, map[string]any{"status": "source", "current_version": "dev", "progress": 0})
+		return
+	}
+	JSON(w, 200, a.Ops.UpdateStatus())
+}
+
+// updateAction 路由显式的更新操作。
+func (a *API) updateAction(action string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Force bool `json:"force"`
+		}
+		if err := Decode(w, r, &body); err != nil {
+			fail(w, 400, "无效请求")
+			return
+		}
+		if a.Ops.UpdateAction == nil {
+			fail(w, 503, "更新器不可用")
+			return
+		}
+		if err := a.Ops.UpdateAction(r.Context(), action, body.Force); err != nil {
+			fail(w, 409, "更新操作失败或尚未就绪")
+			return
+		}
+		a.complete(w, "update.changed")
+	}
+}
+
+// quit 在有实际运行中的任务时要求确认，再交给应用生命周期处理。
+func (a *API) quit(w http.ResponseWriter, r *http.Request) {
+	force := r.URL.Query().Get("force") == "1"
+	drain := r.URL.Query().Get("drain") == "1"
+	if !force && !drain && a.Config.Snapshot().UI.CheckBeforeQuit && a.health().Active > 0 {
+		topics, _ := a.Store.ListThreads(r.Context(), store.TopicFilter{Status: store.StatusActive})
+		JSON(w, 409, map[string]any{"error": "有协作任务正在处理", "active": topics})
+		return
+	}
+	if a.Ops.Quit == nil {
+		fail(w, 503, "退出操作不可用")
+		return
+	}
+	if err := a.Ops.Quit(r.Context(), force, drain); err != nil {
+		fail(w, 409, "退出操作失败")
+		return
+	}
+	if drain {
+		a.Events.Publish("app.draining")
+	}
+	JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// show 唤醒当前桌面窗口。
+func (a *API) show(w http.ResponseWriter, r *http.Request) {
+	if a.Ops.Show == nil {
+		fail(w, 503, "桌面窗口不可用")
+		return
+	}
+	a.Ops.Show()
+	JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// memberID 给新成员生成稳定的本地唯一标识。
+func memberID() string { return strconv.FormatInt(time.Now().UnixNano(), 36) }

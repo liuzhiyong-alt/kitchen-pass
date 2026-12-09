@@ -1,0 +1,252 @@
+package gui
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/config"
+)
+
+// changeConfig 保存经过配置层校验的配置，并由运行时应用变化。失败时恢复原配置。
+func (a *API) changeConfig(w http.ResponseWriter, r *http.Request, change func(*config.Config) error) {
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
+	old := a.Config.Snapshot()
+	if err := a.Config.Update(change); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	if a.Ops.ConfigChanged != nil {
+		if err := a.Ops.ConfigChanged(r.Context(), old, a.Config.Snapshot()); err != nil {
+			if restore := a.Config.Update(func(c *config.Config) error { *c = old; return nil }); restore != nil {
+				fail(w, 500, "配置应用失败且恢复失败")
+				return
+			}
+			fail(w, 409, "无法应用新配置，已恢复原设置")
+			return
+		}
+	}
+	a.complete(w, "status.changed")
+}
+
+// listen 保存监听开关或运行模式。
+func (a *API) listen(w http.ResponseWriter, r *http.Request) {
+	var patch struct {
+		Mode      *string `json:"mode"`
+		Listening *bool   `json:"listening"`
+	}
+	if Decode(w, r, &patch) != nil {
+		fail(w, 400, "无效请求")
+		return
+	}
+	a.changeConfig(w, r, func(c *config.Config) error {
+		if patch.Mode != nil {
+			c.Mode = *patch.Mode
+		}
+		if patch.Listening != nil {
+			c.Listening = *patch.Listening
+		}
+		return nil
+	})
+}
+
+// settings 支持嵌套配置补丁，保留未提交字段。禁止通过该接口绕开专用凭证及监听配置检查。
+func (a *API) settings(w http.ResponseWriter, r *http.Request) {
+	var patch struct {
+		Runner json.RawMessage `json:"runner"`
+		Guard  json.RawMessage `json:"guard"`
+		UI     json.RawMessage `json:"ui"`
+		Update json.RawMessage `json:"update"`
+	}
+	if Decode(w, r, &patch) != nil {
+		fail(w, 400, "无效设置")
+		return
+	}
+	a.changeConfig(w, r, func(c *config.Config) error {
+		for _, p := range []struct {
+			raw  json.RawMessage
+			dest any
+		}{{patch.Runner, &c.Runner}, {patch.Guard, &c.Guard}, {patch.UI, &c.UI}, {patch.Update, &c.Update}} {
+			if len(p.raw) > 0 {
+				d := json.NewDecoder(strings.NewReader(string(p.raw)))
+				d.DisallowUnknownFields()
+				if err := d.Decode(p.dest); err != nil {
+					return errors.New("无效设置字段")
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// mcpConfig 修改本地端口；未提供认证时拒绝局域网绑定。
+func (a *API) mcpConfig(w http.ResponseWriter, r *http.Request) {
+	var c config.MCPConfig
+	if Decode(w, r, &c) != nil {
+		fail(w, 400, "无效监听配置")
+		return
+	}
+	if c.Bind != "127.0.0.1" {
+		fail(w, 403, "当前版本仅允许本机访问")
+		return
+	}
+	if a.Ops.ConfigChanged == nil && c != a.Config.Snapshot().MCP {
+		fail(w, 409, "当前运行环境不支持更改端口")
+		return
+	}
+	a.changeConfig(w, r, func(v *config.Config) error { v.MCP = c; return nil })
+}
+
+// feishu 返回脱敏配置。密钥字段始终不进入 HTTP 响应。
+func (a *API) feishu(w http.ResponseWriter, r *http.Request) {
+	c := a.Config.Snapshot().Feishu
+	s := a.Config.Secrets()
+	JSON(w, 200, struct {
+		config.FeishuConfig
+		AppID     string `json:"app_id"`
+		HasSecret bool   `json:"has_secret"`
+	}{c, s.AppID, s.AppSecret != ""})
+}
+
+// credentials 更新个人应用凭证；更换应用时必须重新输入对应密钥。
+func (a *API) credentials(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		AppID     string  `json:"app_id"`
+		AppSecret *string `json:"app_secret"`
+		BotName   string  `json:"bot_name"`
+	}
+	if Decode(w, r, &body) != nil || strings.TrimSpace(body.AppID) == "" {
+		fail(w, 400, "无效应用凭证")
+		return
+	}
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
+	s := a.Config.Secrets()
+	old := s
+	if body.AppID != old.AppID {
+		if body.AppSecret == nil || *body.AppSecret == "" {
+			fail(w, 400, "更换应用时需要填写 App Secret")
+			return
+		}
+		s = config.Secrets{AppID: body.AppID}
+	}
+	if body.AppSecret != nil {
+		s.AppSecret = *body.AppSecret
+	}
+	if s.AppSecret == "" {
+		fail(w, 400, "App Secret 不能为空")
+		return
+	}
+	if err := a.Config.SaveSecrets(s); err != nil {
+		fail(w, 500, "保存凭证失败")
+		return
+	}
+	if err := a.Config.Update(func(c *config.Config) error {
+		c.Feishu.BotName = body.BotName
+		if old.AppID != s.AppID {
+			c.Feishu.BotOpenID = ""
+		}
+		return nil
+	}); err != nil {
+		_ = a.Config.SaveSecrets(old)
+		fail(w, 500, "保存应用配置失败")
+		return
+	}
+	if a.Ops.CredentialsChanged != nil {
+		a.Ops.CredentialsChanged()
+	}
+	a.complete(w, "status.changed")
+}
+
+// testFeishu 调用真实飞书连通性验证器。
+func (a *API) testFeishu(w http.ResponseWriter, r *http.Request) {
+	a.run(w, r, a.Ops.FeishuTest, "status.changed")
+}
+
+// group 修改已发现协作群的白名单开关。
+func (a *API) group(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if Decode(w, r, &body) != nil || body.Enabled == nil {
+		fail(w, 400, "无效群设置")
+		return
+	}
+	a.changeConfig(w, r, func(c *config.Config) error {
+		for i := range c.Feishu.AllowedGroups {
+			if c.Feishu.AllowedGroups[i].ID == r.PathValue("id") {
+				c.Feishu.AllowedGroups[i].Enabled = *body.Enabled
+				return nil
+			}
+		}
+		return errors.New("未找到协作群")
+	})
+}
+
+// team 新增或编辑一个团队成员，不允许空名称或未知成员 ID。
+func (a *API) team(w http.ResponseWriter, r *http.Request) {
+	var member config.Colleague
+	if Decode(w, r, &member) != nil || strings.TrimSpace(member.Name) == "" {
+		fail(w, 400, "无效团队成员")
+		return
+	}
+	a.changeConfig(w, r, func(c *config.Config) error {
+		if member.ID == "" {
+			member.ID = memberID()
+			c.Feishu.Colleagues = append(c.Feishu.Colleagues, member)
+			return nil
+		}
+		for i := range c.Feishu.Colleagues {
+			if c.Feishu.Colleagues[i].ID == member.ID {
+				c.Feishu.Colleagues[i] = member
+				return nil
+			}
+		}
+		return errors.New("未找到团队成员")
+	})
+}
+
+// deleteTeam 删除指定团队成员映射。
+func (a *API) deleteTeam(w http.ResponseWriter, r *http.Request) {
+	a.changeConfig(w, r, func(c *config.Config) error {
+		for i, m := range c.Feishu.Colleagues {
+			if m.ID == r.PathValue("id") {
+				c.Feishu.Colleagues = append(c.Feishu.Colleagues[:i], c.Feishu.Colleagues[i+1:]...)
+				return nil
+			}
+		}
+		return errors.New("未找到团队成员")
+	})
+}
+
+// syncTeam 从已允许的飞书协作群获取成员。
+func (a *API) syncTeam(w http.ResponseWriter, r *http.Request) {
+	a.run(w, r, a.Ops.TeamSync, "status.changed")
+}
+
+// exportTeam 只导出团队配置的公开结构。
+func (a *API) exportTeam(w http.ResponseWriter, r *http.Request) {
+	data, err := a.Config.ExportTeam()
+	if err != nil {
+		fail(w, 500, "导出团队配置失败")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write(data)
+}
+
+// importTeam 仅接受脱敏团队结构，其他字段被拒绝。
+func (a *API) importTeam(w http.ResponseWriter, r *http.Request) {
+	var team config.TeamConfig
+	if Decode(w, r, &team) != nil || team.AllowedGroups == nil || team.Colleagues == nil {
+		fail(w, 400, "无效团队配置")
+		return
+	}
+	a.changeConfig(w, r, func(c *config.Config) error {
+		c.Feishu.AllowedGroups = team.AllowedGroups
+		c.Feishu.Colleagues = team.Colleagues
+		return nil
+	})
+}
