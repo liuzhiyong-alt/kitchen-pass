@@ -28,6 +28,11 @@ func (a *API) changeConfig(w http.ResponseWriter, r *http.Request, change func(*
 			return
 		}
 	}
+	if old.MCP.Port != a.Config.Snapshot().MCP.Port {
+		a.Events.Publish("status.changed")
+		JSON(w, 200, map[string]bool{"ok": true, "rebound": true})
+		return
+	}
 	a.complete(w, "status.changed")
 }
 

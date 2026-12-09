@@ -175,8 +175,9 @@ function bindMcp() {
     if (!Number.isInteger(port) || port < 1 || port > 65535) { showToast('端口必须为 1–65535'); renderMcp(); return; }
     if (!state.mcp || port === state.mcp.port) return;
     try {
-      await request('mcp/config','PUT',{bind:state.mcp.bind,port});
-      location.replace(`http://127.0.0.1:${port}/`);
+      const result = await request('mcp/config','PUT',{bind:state.mcp.bind,port});
+      if (result?.rebound) location.replace(`http://127.0.0.1:${port}/`);
+      else { await Promise.all([refresh.mcp(),refresh.overview(),refresh.settings()]); showToast('MCP 端口已更新'); }
     } catch (error) { showToast(`端口更新失败：${error.message}`); renderMcp(); }
   });
 }
