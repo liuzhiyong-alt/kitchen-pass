@@ -1,0 +1,153 @@
+/* 五页界面渲染，保持原型的紧凑列表和表格视图。 */
+const statusLabels = {
+  active: ['accent','● 查证中'], escalated: ['amber','▲ 待拍板'],
+  paused: ['muted','■ 已暂停'], done: ['green','✓ 已收敛'], error: ['amber','! 失败']
+};
+const roleLabels = {'self-human':'我方人类','peer-human':'对方人类','self-ai':'我方 AI','peer-ai':'对方 AI',guard:'护栏'};
+
+// 更新单选控件和开关，不触发写请求。
+function select(selector, value, key) {
+  all(selector).forEach(b => b.classList.toggle('on', b.dataset[key] === String(value)));
+}
+function toggle(id, on) { $(id).setAttribute('aria-checked', String(Boolean(on))); }
+function inputValue(id, value) { if (document.activeElement !== $(id)) $(id).value = value ?? ''; }
+function setStatus(el, label, color) { el.textContent = label; el.className = `st ${color}`; }
+
+// 总览只展示真实探测及统计结果，连接失败与暂停分别呈现。
+function renderStatus() {
+  const o = state.overview;
+  if (!o) return;
+  const on = o.mode === 'full' && o.listening;
+  const status = o.mode === 'mcp-only' ? ['○','仅 MCP','muted'] : !on ? ['■','已暂停','amber'] : o.feishu_connected ? ['●','监听中','green'] : ['○','监听中 · 未连接','amber'];
+  const [dot, label, color] = status;
+  ['feishuSwitch','traySwitch'].forEach(id => toggle(id,on));
+  text('modeFieldVal',o.mode === 'full' ? '完整模式' : '仅发起 (MCP)');
+  text('topListenTxt',label);
+  for (const id of ['topListenDot','trayDot']) { text(id,dot); $(id).style.color = `var(--${color})`; }
+  $('topListenBtn').classList.toggle('paused', !on);
+  setStatus($('feishuSt'),o.mode === 'mcp-only' ? '○ 仅发起模式' : !on ? '■ 免打扰 · 已暂停' : o.feishu_connected ? '● 已连接' : '○ 未连接',color);
+  const groupCount = list(state.feishu?.allowed_groups).filter(g => g.enabled).length;
+  text('feishuSub',o.mode === 'mcp-only' ? '当前设备不抢占飞书长连接，仅提供本地 HTTP MCP' : !on ? '暂停期间忽略新 @我' : `${state.feishu?.bot_name || '飞书机器人'} · ${groupCount} 个协作群已开启`);
+  text('traySub',`${label} · 今日 ${o.topics_today} 个话题`);
+  setStatus($('rowT3').querySelector('.st'),o.t3_ready ? `● 就绪 · 127.0.0.1:${o.t3_port}` : '○ 未就绪',o.t3_ready ? 'green' : 'amber');
+  $('rowT3').querySelector('.sub').textContent = '自动探测 ~/.t3/serverRuntimeState';
+  $('rowMcp').querySelector('code').textContent = o.mcp_url || '—';
+  $('rowMcp').querySelector('.sub').textContent = `${list(state.mcp?.tools).length} 个协作工具 · 今日 ${o.topics_today} 个话题 · 平均首响 ${seconds(o.average_duration_ms)} · 拦截噪声 ${o.noise_count} 条`;
+  $('sideMcpBtn').querySelector('span').textContent = `MCP ${o.mcp_url || '—'}`;
+  $('trayPop').querySelector('.sub.num').textContent = o.mcp_url || '—';
+  $('sideEscBadge').hidden = !o.escalated;
+  text('sideEscBadge',o.escalated);
+}
+
+// 话题状态和轮次条只使用固定样式映射，服务端状态不进入 CSS 类名。
+function statusHtml(status) {
+  const [color,label] = Object.hasOwn(statusLabels,status) ? statusLabels[status] : ['muted','未知状态'];
+  return `<span class="${status === 'escalated' ? 'badge' : 'st'} ${color}">${label}</span>`;
+}
+function turnHtml(t) {
+  const max = state.settings?.guard?.max_bot_turns;
+  const turns = Number(t.consecutive_bot_turns) || 0;
+  const bars = Array.from({length: Math.min(50,Math.max(0,max || 0))},(_,i) => `<i class="${i < turns ? t.status === 'escalated' ? 'w' : 'f' : ''}"></i>`).join('');
+  return `<span class="turn-m"><span class="bars">${bars}</span><span>${turns}/${max ? h(max) : '—'}</span></span>`;
+}
+function filteredTopics() {
+  const q = state.search.trim().toLowerCase();
+  return list(state.topics).filter(t => (state.filter === 'all' || t.status === state.filter) &&
+    (state.groupFilter === 'all' || t.chat_id === state.groupFilter) &&
+    (!q || [t.topic_title,t.participants_summary,t.t3_thread_id,t.feishu_thread_id].some(v => String(v ?? '').toLowerCase().includes(q))));
+}
+
+// 展开区展示真实话题消息和操作，不生成模拟回复。
+function messagesHtml(t) {
+  const messages = state.messageState ? empty(state.messageState) : state.messages.map(m => {
+    const role = Object.hasOwn(roleLabels,m.role) ? m.role : '';
+    return `<div class="msg ${role}"><div class="msg-h"><span><span class="badge ${role === 'guard' ? 'amber' : role === 'self-ai' ? 'accent' : ''}">${roleLabels[role] || '未知角色'}</span> ${h(m.sender_name)}</span><span class="num">${h(time(m.created_at))}</span></div><div class="msg-b selectable">${h(m.content)}</div></div>`;
+  }).join('') || empty('暂无消息');
+  return `<div class="topic-expand">${messages}<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+    <button class="pop-btn" data-act-feishu="${h(t.root_message_id)}">在飞书中打开 ↗</button>
+    <button class="pop-btn" data-act-reset="${h(t.feishu_thread_id)}">重置轮次</button>
+    <button class="pop-btn" data-act-pause="${h(t.feishu_thread_id)}">${t.status === 'paused' ? '恢复' : '暂停'}自动回复</button>
+    <button class="text-btn" data-act-copy="${h(t.t3_thread_id)}">复制 <code>${h(t.t3_thread_id)}</code></button></div></div>`;
+}
+function topicRow(t, allowExpand) {
+  const expanded = allowExpand && t.feishu_thread_id === state.expandedTopicId;
+  return `<div class="topic-group ${expanded ? 'open' : ''}"><div class="row clickable" data-toggle-topic="${h(t.feishu_thread_id)}" data-in-ov="${!allowExpand}">
+    <svg class="chev-row" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 4l4 4-4 4"/></svg>
+    <div class="who"><div class="name"><span class="t">${h(t.topic_title)}</span>${statusHtml(t.status)}</div><div class="sub">${h(t.participants_summary)} · <code>${h(t.t3_thread_id)}</code> · ${h(seconds(t.last_duration_ms))} · ${h(time(t.updated_at))}</div></div><div class="end">${turnHtml(t)}</div></div>${expanded ? messagesHtml(t) : ''}</div>`;
+}
+function renderTopics() {
+  const topics = list(state.topics);
+  $('overviewTopics').innerHTML = [...topics].sort((a,b) => b.updated_at-a.updated_at).slice(0,5).map(t => topicRow(t,false)).join('') || empty('暂无协作话题');
+  $('view-overview').querySelector('[data-jump="activity"]').textContent = `全部 ${topics.length} 条 ›`;
+  all('#activitySubNav button').forEach(b => b.querySelector('em').textContent = topics.filter(t => b.dataset.subFilter === 'all' || t.status === b.dataset.subFilter).length);
+  const filtered = filteredTopics();
+  $('activityListWrap').hidden = state.topicMode !== 'list';
+  $('activityTableWrap').hidden = state.topicMode !== 'table';
+  $('activityListWrap').innerHTML = filtered.map(t => topicRow(t,true)).join('') || empty('没有匹配的话题');
+  const key = state.sortKey === 'duration' ? 'last_duration_ms' : 'consecutive_bot_turns';
+  const sort = [...filtered].sort((a,b) => (a[key]-b[key])*state.sortDir);
+  const sortButton = (key,label) => `<button class="qt-sort ${state.sortKey === key ? 'on' : ''}" data-sort="${key}">${label} ${state.sortKey === key ? state.sortDir > 0 ? '↑' : '↓' : ''}</button>`;
+  $('activityTableWrap').innerHTML = sort.length ? `<table class="qt"><thead><tr><th>话题</th><th>状态</th><th>${sortButton('turns','轮次')}</th><th>${sortButton('duration','耗时')}</th><th>T3 Thread</th><th>操作</th></tr></thead><tbody>${sort.map(t => `<tr><td>${h(t.topic_title)}<div class="sub">${h(t.participants_summary)}</div></td><td>${statusHtml(t.status)}</td><td>${turnHtml(t)}</td><td class="num">${h(seconds(t.last_duration_ms))}</td><td><code>${h(t.t3_thread_id)}</code></td><td><button class="text-btn" data-tbl-open="${h(t.feishu_thread_id)}">查看 ›</button></td></tr>`).join('')}</tbody></table>` : empty('没有匹配的话题');
+}
+
+// 凭证只展示是否配置；团队列表使用 DDL 契约字段。
+function renderFeishu() {
+  const f = state.feishu;
+  if (!f) return;
+  text('dispBotName',f.bot_name || '未配置'); text('dispAppId',f.app_id || '—'); text('dispBotId',f.bot_open_id || '—');
+  setStatus($('credentialStatus'),f.has_secret ? '已配置密钥' : '未配置密钥',f.has_secret ? 'green' : 'muted');
+  $('groupList').innerHTML = list(f.allowed_groups).map(g => `<div class="row"><div class="who"><div class="name"><span class="t">${h(g.name)}</span></div><div class="sub"><code>${h(g.id)}</code></div></div><button class="switch" data-gsw="${h(g.id)}" role="switch" aria-checked="${Boolean(g.enabled)}" aria-label="${h(g.name)}"></button></div>`).join('') || empty('暂无协作群，请测试连接以获取群列表');
+  const team = list(f.colleagues);
+  $('teamTableWrap').hidden = state.teamMode !== 'table'; $('teamListWrap').hidden = state.teamMode !== 'list';
+  const buttons = m => `<button class="text-btn" data-edit-member="${h(m.id)}">编辑</button><button class="text-btn" data-delete-member="${h(m.id)}">删除</button>`;
+  $('teamTableWrap').innerHTML = team.length ? `<table class="qt"><thead><tr><th>同事</th><th>对应机器人</th><th>bot_open_id</th><th>user_open_id</th><th>操作</th></tr></thead><tbody>${team.map(m => `<tr><td><b>${h(m.name)}</b><div class="sub">${h(list(m.aliases).join(' / '))}</div></td><td>${h(m.bot_name)}</td><td><code>${h(m.bot_open_id)}</code></td><td><code>${h(m.user_open_id)}</code></td><td>${buttons(m)}</td></tr>`).join('')}</tbody></table>` : empty('暂无团队成员');
+  $('teamListWrap').innerHTML = team.map(m => `<div class="row"><div class="who"><div class="name"><span class="t">${h(m.name)}</span><span class="badge">${h(m.bot_name)}</span></div><div class="sub">${h(list(m.aliases).join(' / '))} · <code>${h(m.bot_open_id)}</code></div></div><div class="end">${buttons(m)}</div></div>`).join('') || empty('暂无团队成员');
+  renderStatus();
+}
+
+// MCP 地址、工具和审计记录全部来自状态接口。
+function renderMcp() {
+  const m = state.mcp;
+  if (!m) return;
+  setStatus($('mcpState'),m.url ? '运行中' : '未就绪',m.url ? 'green' : 'muted');
+  text('mcpToolCount',`${list(m.tools).length} 个协作工具`);
+  text('copyMcpUrlBtn',m.url ? `${m.url} ⧉` : '—'); inputValue('mcpPort',m.port);
+  select('#mcpBindSeg button',m.bind === '0.0.0.0' ? 'lan' : 'local','bind');
+  $('mcpTools').innerHTML = list(m.tools).map(t => `<div class="row"><div class="who"><div class="name"><code>${h(t.name)}</code></div><div class="sub">${h(t.description)}</div></div></div>`).join('') || empty('暂无注册工具');
+  $('mcpLogs').innerHTML = list(m.logs).map(l => `<div class="row" style="min-height:34px"><code style="color:var(--muted)">${h(time(l.created_at))}</code><span>${h(l.client_name)}</span><code style="flex:1">${h(l.tool_name)} · ${h(l.summary)}</code><code class="${l.status_code >= 400 ? 'amber' : 'green'}">${h(l.status_code)} · ${h(seconds(l.duration_ms))}</code></div>`).join('') || empty('暂无调用记录');
+  renderStatus();
+}
+
+// 设置控件始终从完整配置渲染；不覆盖用户正在输入的值。
+function renderSettings() {
+  const s = state.settings;
+  if (!s) return;
+  const ui = s.ui || {}, guard = s.guard || {}, update = s.update || {};
+  const theme = ui.theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  document.body.classList.toggle('side-nav',ui.navigation !== 'top');
+  document.documentElement.dataset.reduceMotion = ui.reduce_motion ? '1' : '0';
+  select('#themeSeg button',theme,'th'); select('#navSeg button',ui.navigation || 'side','nav');
+  select('#maxTurnsSeg button',guard.max_bot_turns,'turns'); select('#timeoutSeg button',guard.timeout_seconds / 60,'m');
+  inputValue('runnerPort',s.runner?.t3_port || ''); inputValue('guardPrompt',guard.system_prompt);
+  toggle('swAuto',ui.auto_start); toggle('swMotion',ui.reduce_motion); toggle('swQuit',ui.check_before_quit);
+  toggle('swCheck',update.auto_check); toggle('swDownload',update.auto_download); toggle('swRestart',update.auto_restart);
+  inputValue('mirrorPrefix',update.mirror_prefix); inputValue('feedURL',update.custom_feed_url);
+  renderTopics(); requestAnimationFrame(updateSegThumb);
+}
+
+// 更新状态机来自服务端；隐藏提醒不隐藏设置页中的版本详情。
+function renderUpdate() {
+  const u = state.update;
+  if (!u) return;
+  const labels = {checking:'正在检查',latest:'已是最新版本',found:'发现新版本',downloading:'下载中',ready:'等待安装',error:'更新失败'};
+  const status = u.status;
+  text('updateVersion',`版本 ${u.current_version || '—'}${u.new_version ? ` → ${u.new_version}` : ''}`);
+  const label = Object.hasOwn(labels,status) ? labels[status] : '未知状态';
+  text('updateState',`${label}${status === 'downloading' ? ` · ${u.progress ?? 0}%` : ''}${status === 'error' && u.error ? ` · ${u.error}` : ''}`);
+  $('updateDownload').hidden = status !== 'found'; $('updateApply').hidden = status !== 'ready';
+  $('updateCheck').disabled = ['checking','downloading'].includes(status);
+  const visible = ['found','downloading','ready'].includes(status) && !u.dismissed && !u.hidden;
+  $('updatePill').hidden = !visible; $('updateDismiss').hidden = !visible;
+  text('updatePill',status === 'downloading' ? `↓ ${u.progress ?? 0}%` : '↑ 更新');
+}

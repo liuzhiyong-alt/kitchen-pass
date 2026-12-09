@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>kitchen pass</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="side-nav">
+<div class="app-shell">
+  <!-- ==================== 左侧边栏（带真实可展开/收起子菜单） ==================== -->
+  <aside class="sidebar" id="sidebar" aria-label="主导航">
+    <div class="side-top">
+      <div class="traffic-lights" aria-hidden="true">
+        <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
+      </div>
+      <button type="button" class="icon" id="sideToggleA" title="收起侧边栏" aria-label="收起侧边栏">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25"/><path d="M6.25 2.75v10.5"/></svg>
+      </button>
+      <button type="button" class="brand" id="sideBrand">
+        <span class="logo-bell" id="sideBell">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><g class="bell-pin"><path d="M8 4h4M10 4v2"/></g><g class="bell-dome"><path d="M4 14a6 6 0 0 1 12 0"/></g><path d="M2.5 14.5h15M4 16.5h12"/></svg>
+        </span>
+        <span>kitchen pass</span>
+      </button>
+    </div>
+
+    <div class="side-scroll">
+      <div class="side-gl">使用</div>
+      <button type="button" class="side-item on" data-view="overview">
+        <svg class="nav-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4-4 4M10 14h6"/></svg>
+        <span>总览</span>
+      </button>
+
+      <!-- 可展开/收起的话题子菜单（对齐真机 Magpie 侧栏树） -->
+      <button type="button" class="side-item" data-view="activity" id="sideActivityBtn" aria-expanded="true">
+        <svg class="nav-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5h12v8H9l-4 3v-3H4z"/></svg>
+        <span>话题</span>
+        <span class="side-badge" id="sideEscBadge" hidden>0</span>
+        <span class="nav-fold" aria-hidden="true"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></span>
+      </button>
+      <div class="nav-sub-wrap open" id="activitySubWrap">
+        <div class="nav-sub-inner">
+          <div class="nav-sub" id="activitySubNav">
+            <button type="button" class="cur" data-sub-filter="all"><span>全部话题</span><em>0</em></button>
+            <button type="button" data-sub-filter="escalated"><span>待拍板</span><em id="subEscCount">0</em></button>
+            <button type="button" data-sub-filter="active"><span>查证中</span><em>0</em></button>
+            <button type="button" data-sub-filter="done"><span>已收敛</span><em>0</em></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="side-gl">连接</div>
+      <button type="button" class="side-item" data-view="feishu">
+        <svg class="nav-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="7" r="2.5"/><path d="M3.5 15.5a4 4 0 0 1 8 0"/><circle cx="14" cy="8" r="2"/><path d="M13.5 15.5a3.3 3.3 0 0 1 3.3-3"/></svg>
+        <span>飞书与团队</span>
+      </button>
+      <button type="button" class="side-item" data-view="mcp">
+        <svg class="nav-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="5" rx="1.5"/><rect x="3" y="11" width="14" height="5" rx="1.5"/><path d="M6 6.5h.01M6 13.5h.01"/></svg>
+        <span>MCP 服务</span>
+      </button>
+    </div>
+
+    <!-- 底部设置（平滑向上展开/关闭子菜单）+ 本地 MCP 绿点 -->
+    <div class="side-foot">
+      <div class="nav-sub-wrap" id="settingsSubWrap">
+        <div class="nav-sub-inner">
+          <div class="nav-sub" id="settingsSubNav">
+            <button type="button" class="cur" data-set-tab="runner">执行后端</button>
+            <button type="button" data-set-tab="guard">防失控护栏</button>
+            <button type="button" data-set-tab="general">外观与托盘</button>
+            <button type="button" data-set-tab="update">自动更新</button>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="side-item" data-view="settings" id="sideSettingsBtn" aria-expanded="false">
+        <svg class="nav-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.6"/><path d="M10 3v2M10 15v2M3 10h2M15 10h2M5.1 5.1l1.4 1.4M13.5 13.5l1.4 1.4M14.9 5.1l-1.4 1.4M6.5 13.5l-1.4 1.4"/></svg>
+        <span>设置</span>
+        <span class="nav-fold" aria-hidden="true"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></span>
+      </button>
+      <button type="button" class="side-gw" id="sideMcpBtn" title="查看本地 HTTP MCP 服务">
+        <i></i><span class="num">MCP —</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ==================== 右侧主区 ==================== -->
+  <div class="main-col">
+    <header class="topbar">
+      <div class="traffic-lights" aria-hidden="true">
+        <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
+      </div>
+      <button type="button" class="icon top-side-toggle" id="sideToggleB" title="展开侧边栏" aria-label="展开侧边栏">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25"/><path d="M6.25 2.75v10.5"/></svg>
+      </button>
+      <button type="button" class="brand" id="topBrand">
+        <span class="logo-bell" id="topBell">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><g class="bell-pin"><path d="M8 4h4M10 4v2"/></g><g class="bell-dome"><path d="M4 14a6 6 0 0 1 12 0"/></g><path d="M2.5 14.5h15M4 16.5h12"/></svg>
+        </span>
+        <span>kitchen pass</span>
+      </button>
+
+      <div class="crumb" id="crumb">
+        <span id="crumbGroup">使用</span><i>/</i><b id="crumbTitle">总览</b>
+      </div>
+
+      <nav class="seg-nav" id="segNav" aria-label="主导航">
+        <div class="seg-thumb" id="segThumb" aria-hidden="true"></div>
+        <button type="button" class="on" data-view="overview">总览</button>
+        <button type="button" data-view="activity">话题</button>
+        <button type="button" data-view="feishu">飞书与团队</button>
+        <button type="button" data-view="mcp">MCP</button>
+        <button type="button" data-view="settings">设置</button>
+      </nav>
+
+      <div class="top-actions">
+        <button class="pop-btn" id="updatePill" hidden>↑ 更新</button><button class="text-btn" id="updateDismiss" hidden aria-label="隐藏更新提醒">×</button>
+        <button type="button" class="top-listen" id="topListenBtn" title="点击暂停或恢复飞书监听">
+          <span id="topListenDot" style="color:var(--green);">●</span>
+          <span id="topListenTxt">读取中</span>
+        </button>
+        <button type="button" class="icon" id="refreshBtn" title="重新探测服务状态" aria-label="刷新">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3"/></svg>
+        </button>
+        <button type="button" class="icon" id="trayBtn" title="托盘快捷面板" aria-label="托盘面板">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6h12"/></svg>
+        </button>
+        <button type="button" class="icon" id="themeBtn" title="切换浅色 / 深色" aria-label="切换主题">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 9.8A5.5 5.5 0 0 1 6.2 2.8a5.5 5.5 0 1 0 7 7z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="view-wrap">
+      <!-- ==================== 1. 总览（极简紧凑，配 Magpie .field 弹出选择器） ==================== -->
+      <main class="view" id="view-overview">
+        <section class="list" id="serviceList">
+          <div class="row" id="rowFeishu">
+            <span class="ic-box">
+              <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5c2.2-3.4 5.1-4.8 7-4.8s4.8 1.4 7 4.8c-2.2 3.4-5.1 4.8-7 4.8s-4.8-1.4-7-4.8z"/><circle cx="10" cy="10.5" r="2"/></svg>
+            </span>
+            <div class="who">
+              <div class="name">
+                <span class="t">飞书长连接</span>
+                <span class="st green" id="feishuSt">○ 读取中</span>
+              </div>
+              <div class="sub" id="feishuSub">读取服务状态…</div>
+            </div>
+            <div class="end">
+              <button type="button" class="field" id="modeField" aria-haspopup="menu">
+                <span class="v" id="modeFieldVal">完整模式</span>
+                <span class="chev"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>
+              </button>
+              <button type="button" class="switch" id="feishuSwitch" role="switch" aria-checked="false" aria-label="飞书监听"></button>
+            </div>
+          </div>
+
+          <div class="row" id="rowT3">
+            <span class="ic-box">
+              <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5 8 10l-3.5 3.5M10.5 13.5h5"/></svg>
+            </span>
+            <div class="who">
+              <div class="name">
+                <span class="t">执行后端</span>
+                <span class="st green">○ 读取中</span>
+              </div>
+              <div class="sub">自动探测 ~/.t3/serverRuntimeState</div>
+            </div>
+            <div class="end">
+              <button type="button" class="field" id="runnerField" aria-haspopup="menu">
+                <span class="v" id="runnerFieldVal">T3 Code</span>
+                <span class="chev"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>
+              </button>
+              <button type="button" class="text-btn" id="openFeishuModalFromOv">配置 ›</button>
+            </div>
+          </div>
+
+          <div class="row" id="rowMcp">
+            <span class="ic-box">
+              <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="13" height="5" rx="1.5"/><rect x="3.5" y="11" width="13" height="5" rx="1.5"/><path d="M6.5 6.5h.01M6.5 13.5h.01"/></svg>
+            </span>
+            <div class="who">
+              <div class="name">
+                <span class="t">本地 HTTP MCP</span>
+                <code style="color:var(--fg-2);">—</code>
+              </div>
+              <div class="sub">读取今日统计…</div>
+            </div>
+            <div class="end">
+              <button type="button" class="text-btn" id="copyMcpQuickBtn">复制地址</button>
+              <button type="button" class="text-btn" data-jump="mcp">详情 ›</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="row-head">
+          <span class="label">最近协作话题</span>
+          <button type="button" class="text-btn" data-jump="activity">全部话题 ›</button>
+        </div>
+        <section class="list" id="overviewTopics"></section>
+      </main>
+
+      <!-- ==================== 2. 话题（支持 Magpie 列表 / 表格 一键切换 + 排序） ==================== -->
+      <main class="view" id="view-activity" hidden>
+        <div class="toolbar">
+          <button type="button" class="field" id="groupFilterField" aria-haspopup="menu">
+            <span class="v" id="groupFilterVal">全部群组</span>
+            <span class="chev"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>
+          </button>
+          <input type="search" class="search-sm" id="topicSearch" placeholder="搜索话题、同事或 Thread ID" aria-label="搜索话题">
+          <div style="margin-left:auto;display:flex;align-items:center;gap:6px;">
+            <div class="segs" id="topicViewSeg">
+              <button type="button" class="on" data-tmode="list">列表</button>
+              <button type="button" data-tmode="table">表格</button>
+            </div>
+          </div>
+        </div>
+
+        <section class="list" id="activityListWrap"></section>
+        <div class="qt-wrap" id="activityTableWrap" hidden></div>
+      </main>
+
+      <!-- ==================== 3. 飞书与团队（带模态配置表单弹窗 + 表格视图） ==================== -->
+      <main class="view" id="view-feishu" hidden>
+        <div class="row-head">
+          <span class="label">飞书自建应用</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="text-btn" id="testFeishuBtn">测试连接</button>
+            <button type="button" class="pop-btn" id="editFeishuBtn">编辑凭证…</button>
+          </div>
+        </div>
+        <section class="list">
+          <div class="row" id="feishuAppRow">
+            <div class="who">
+              <div class="name">
+                <span class="t" id="dispBotName">未配置</span>
+                <span class="st muted" id="credentialStatus">读取中</span>
+                <span class="badge">企业自建应用</span>
+              </div>
+              <div class="sub">App ID: <code id="dispAppId"></code> · bot_open_id: <code id="dispBotId">—</code></div>
+            </div>
+            <div class="end">
+              <span class="st muted">文档授权暂未开放</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="row-head">
+          <span class="label">协作群白名单</span>
+          <span class="label">仅开启群内 @我 触发</span>
+        </div>
+        <section class="list" id="groupList"></section>
+
+        <div class="row-head">
+          <span class="label">团队通讯录</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <div class="segs" id="teamViewSeg">
+              <button type="button" class="on" data-mmode="table">表格</button>
+              <button type="button" data-mmode="list">列表</button>
+            </div>
+            <button type="button" class="pop-btn" id="addMemberBtn">＋ 添加成员</button>
+            <button type="button" class="text-btn" id="exportTeamBtn">导出脱敏 JSON</button>
+            <button type="button" class="text-btn" id="importTeamBtn">导入</button><input type="file" id="teamImportFile" accept="application/json,.json" hidden>
+            <button type="button" class="text-btn" id="syncTeamBtn">同步</button>
+          </div>
+        </div>
+        <div class="qt-wrap" id="teamTableWrap"></div>
+        <section class="list" id="teamListWrap" hidden></section>
+      </main>
+
+      <!-- ==================== 4. MCP 服务（1:1 对齐真机 Magpie 网关页） ==================== -->
+      <main class="view" id="view-mcp" hidden>
+        <section class="list">
+          <div class="row">
+            <span class="ic-box">
+              <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="13" height="5" rx="1.5"/><rect x="3.5" y="11" width="13" height="5" rx="1.5"/><path d="M6.5 6.5h.01M6.5 13.5h.01"/></svg>
+            </span>
+            <div class="who">
+              <div class="name"><span class="t">本地 Streamable HTTP MCP</span><span class="st muted" id="mcpState">读取中</span></div>
+              <div class="sub"><span id="mcpToolCount">读取中</span></div>
+            </div>
+            <div class="end">
+              <button type="button" class="pop-btn" id="copyMcpJsonBtn">复制配置 JSON</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="who"><div class="name"><span class="t">监听范围</span></div></div>
+            <div class="end">
+              <div class="segs" id="mcpBindSeg">
+                <button type="button" class="on" data-bind="local">本机</button>
+                <button type="button" data-bind="lan">局域网</button>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <span style="font-size:11.5px;color:var(--muted);">端点</span><input class="inp mono" id="mcpPort" type="number" min="1" max="65535" aria-label="MCP 端口" style="width:90px">
+            <button type="button" class="text-btn" id="copyMcpUrlBtn" style="font-family:var(--code);color:var(--fg);">—</button>
+          </div>
+        </section>
+
+        <div class="row-head"><span class="label">注册工具</span></div>
+        <section class="list" id="mcpTools"></section>
+        <div class="row-head"><span class="label">最近调用</span></div>
+        <section class="list" id="mcpLogs"></section>
+      </main>
+
+      <!-- ==================== 5. 设置（对齐真机 Magpie 紧凑偏好行） ==================== -->
+      <main class="view" id="view-settings" hidden>
+        <div class="set-panel" data-panel="runner">
+          <div class="row-head" style="margin-bottom:6px;"><span class="label">执行后端</span></div>
+          <section class="list">
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">默认执行引擎</span></div><div class="sub">直连本机 T3 Code 本地 MCP</div></div>
+              <div class="end">
+                <div class="segs">
+                  <button type="button" class="on">T3 Code</button>
+                  <button type="button" disabled style="opacity:.5;cursor:not-allowed;">ACP</button>
+                  <button type="button" disabled style="opacity:.5;cursor:not-allowed;">CLI</button>
+                </div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">T3 Server 端口覆盖</span></div><div class="sub">留空自动探测 ~/.t3/serverRuntimeState</div></div>
+              <div class="end"><input type="text" class="inp mono" style="width:170px;" id="runnerPort" placeholder="自动探测" aria-label="端口覆盖"></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="set-panel" data-panel="guard">
+          <div class="row-head" style="margin-bottom:6px;"><span class="label">防失控护栏</span></div>
+          <section class="list">
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">最大连续 Bot 自动轮次</span></div><div class="sub">达到上限暂停并 @双方人类 拍板；人类插话即重置</div></div>
+              <div class="end">
+                <div class="segs" id="maxTurnsSeg">
+                  <button type="button" data-turns="2">2 轮</button>
+                  <button type="button" class="on" data-turns="4">4 轮</button>
+                  <button type="button" data-turns="6">6 轮</button>
+                </div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">单次查证超时</span></div></div>
+              <div class="end">
+                <div class="segs" id="timeoutSeg">
+                  <button type="button" data-m="3">3 分钟</button>
+                  <button type="button" class="on" data-m="5">5 分钟</button>
+                  <button type="button" data-m="10">10 分钟</button>
+                </div>
+              </div>
+            </div>
+            <div class="row"><div class="who"><div class="name">只读协作指令</div></div><textarea class="inp mono" id="guardPrompt" aria-label="只读协作指令"></textarea></div>
+          </section>
+        </div>
+
+        <div class="set-panel" data-panel="general">
+          <div class="row-head" style="margin-bottom:6px;"><span class="label">外观与托盘</span></div>
+          <section class="list">
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">外观</span></div></div>
+              <div class="end">
+                <div class="segs" id="themeSeg">
+                  <button type="button" class="on" data-th="light">浅色</button>
+                  <button type="button" data-th="dark">深色</button>
+                </div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">导航布局</span></div></div>
+              <div class="end">
+                <div class="segs" id="navSeg">
+                  <button type="button" class="on" data-nav="side">左侧边栏</button>
+                  <button type="button" data-nav="top">顶栏居中</button>
+                </div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">开机自启</span></div></div>
+              <div class="end"><button type="button" class="switch" id="swAuto" role="switch" aria-checked="false" aria-label="开机自启"></button></div>
+            </div>
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">减少动效</span></div></div>
+              <div class="end"><button type="button" class="switch" id="swMotion" role="switch" aria-checked="false" aria-label="减少动效"></button></div>
+            </div>
+            <div class="row"><div class="who"><div class="name">退出前检查活跃话题</div></div><button class="switch" id="swQuit" role="switch" aria-label="退出检查" aria-checked="false"></button></div>
+          </section>
+        </div>
+        <div class="set-panel" data-panel="update">
+          <div class="row-head"><span class="label">自动更新</span></div>
+          <section class="list">
+            <div class="row"><div class="who"><div class="name" id="updateVersion">版本 —</div><div class="sub" id="updateState">读取中</div></div><button class="pop-btn" id="updateCheck">检查更新</button><button class="pop-btn" id="updateDownload" hidden>下载</button><button class="pop-btn primary" id="updateApply" hidden>安装并重启</button></div>
+            <div class="row"><div class="who">自动检测</div><button class="switch" id="swCheck" role="switch" aria-label="自动检测" aria-checked="false"></button></div>
+            <div class="row"><div class="who">自动下载</div><button class="switch" id="swDownload" role="switch" aria-label="自动下载" aria-checked="false"></button></div>
+            <div class="row"><div class="who">空闲时自动重启</div><button class="switch" id="swRestart" role="switch" aria-label="空闲自动重启" aria-checked="false"></button></div>
+            <div class="row"><div class="who">镜像前缀</div><input class="inp mono" id="mirrorPrefix" aria-label="镜像前缀"></div>
+            <div class="row"><div class="who">自定义 Feed</div><input class="inp mono" id="feedURL" aria-label="自定义 Feed"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 复用式毛玻璃弹出菜单 .pop ==================== -->
+<div class="pop" id="popover" hidden role="menu">
+  <div class="search" id="popSearchWrap" hidden>
+    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+    <input type="text" id="popSearchInput" placeholder="筛选选项…">
+  </div>
+  <ul id="popList"></ul>
+</div>
+
+<!-- ==================== 托盘快捷面板 ==================== -->
+<div class="tray-pop" id="trayPop" hidden role="dialog" aria-label="托盘快捷面板">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:1px 3px;">
+    <span style="display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px;">
+      <span id="trayDot" style="color:var(--green);">●</span> kitchen pass
+    </span>
+    <button type="button" class="text-btn" id="trayClose">收起</button>
+  </div>
+  <div class="list">
+    <div class="row" style="min-height:36px;">
+      <div class="who"><div class="name" style="font-size:12.5px;">飞书监听</div><div class="sub" id="traySub">读取中</div></div>
+      <button type="button" class="switch" id="traySwitch" role="switch" aria-checked="false" aria-label="托盘监听"></button>
+    </div>
+    <div class="row" style="min-height:36px;">
+      <div class="who"><div class="name" style="font-size:12.5px;">本地 MCP</div><div class="sub num">—</div></div>
+      <button type="button" class="text-btn" id="trayCopy">复制</button>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:0 2px;">
+    <span style="font-size:11px;color:var(--muted);">关窗驻留托盘</span>
+    <button type="button" class="pop-btn danger" id="trayQuit">退出</button>
+  </div>
+</div>
+
+<!-- ==================== 模态配置弹窗：编辑飞书凭证（Magpie .editor 网格表单） ==================== -->
+<div class="modal" id="feishuModal" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="fmTitle">
+    <div class="ehead">
+      <span id="fmTitle">编辑飞书自建应用凭证</span>
+      <button type="button" class="icon" data-close-modal="feishuModal" aria-label="关闭">✕</button>
+    </div>
+    <div class="editor-body">
+      <label for="fmAppId">App ID</label>
+      <div><input class="inp mono" id="fmAppId" value=""></div>
+
+      <label for="fmSecret">App Secret</label>
+      <div>
+        <input class="inp mono" id="fmSecret" type="password" autocomplete="new-password">
+        <div class="hint">仅保存于本机 secrets.json（0600 权限），导出团队配置时自动剥离。</div>
+      </div>
+
+      <label for="fmBotName">机器人名称</label>
+      <div><input class="inp" id="fmBotName" ></div>
+
+      <label for="fmPrompt">只读协作指令</label>
+      <div>
+        <textarea class="inp mono" id="fmPrompt"></textarea>
+      </div>
+    </div>
+    <div class="bar">
+      <button type="button" class="text-btn" id="fmTestBtn">测试连通性</button>
+      <div style="display:flex;gap:7px;">
+        <button type="button" class="pop-btn" data-close-modal="feishuModal">取消</button>
+        <button type="button" class="pop-btn primary" id="fmSaveBtn">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 模态弹窗：添加/编辑团队成员 ==================== -->
+<div class="modal" id="memberModal" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="mmTitle">
+    <div class="ehead">
+      <span id="mmTitle">添加团队成员</span>
+      <button type="button" class="icon" data-close-modal="memberModal" aria-label="关闭">✕</button>
+    </div>
+    <div class="editor-body">
+      <label for="mmName">同事姓名</label>
+      <div><input class="inp" id="mmName" placeholder="例如：陈七"></div>
+
+      <label for="mmAlias">别名 / 职责</label>
+      <div><input class="inp" id="mmAlias" placeholder="例如：chenqi / 后端"></div>
+
+      <label for="mmBot">对应机器人名</label>
+      <div><input class="inp" id="mmBot" placeholder="例如：陈七-AI"></div>
+
+      <label for="mmBotId">bot_open_id</label>
+      <div><input class="inp mono" id="mmBotId" placeholder="ou_xxxxxxxxxxxxxxxx"></div>
+
+      <label for="mmDev">user_open_id</label>
+      <div><input class="inp" id="mmDev" placeholder="ou_xxxxxxxxxxxxxxxx"></div>
+    </div>
+    <div class="bar">
+      <span style="font-size:11.5px;color:var(--muted);">也可在协作群中一键同步</span>
+      <div style="display:flex;gap:7px;">
+        <button type="button" class="pop-btn" data-close-modal="memberModal">取消</button>
+        <button type="button" class="pop-btn primary" id="mmSaveBtn">保存成员</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 模态弹窗：优雅退出确认 ==================== -->
+<div class="modal" id="quitModal" hidden>
+  <div class="dialog" style="width:min(420px,100%);" role="dialog" aria-modal="true" aria-labelledby="qmTitle">
+    <div class="ehead">
+      <span id="qmTitle">当前有协作任务正在进行</span>
+      <button type="button" class="icon" data-close-modal="quitModal" aria-label="关闭">✕</button>
+    </div>
+    <div style="padding:14px 18px;font-size:12.5px;color:var(--fg-2);line-height:1.55;">
+      <span id="quitDetails">立即退出将中断当前任务。</span>
+    </div>
+    <div class="bar">
+      <button type="button" class="pop-btn" data-close-modal="quitModal">取消</button>
+      <div style="display:flex;gap:7px;">
+        <button type="button" class="pop-btn primary" id="qmDrain">等待完成后退出</button>
+        <button type="button" class="pop-btn danger" id="qmForce">强制退出</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="api.js" defer></script>
+<script src="render.js" defer></script>
+<script src="app.js" defer></script>
+<script src="events.js" defer></script>
+</body>
+</html>
