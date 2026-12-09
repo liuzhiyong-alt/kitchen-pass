@@ -1,0 +1,17 @@
+Dec  9 16:00:15.271 INF Build Info: Wails=v3.0.0-beta.24 Compiler=go1.26.10 GOOS=windows GOAMD64=v1 -buildmode=exe -compiler=gc -tags=desktop_smoke CGO_ENABLED=0 GOARCH=amd64
+Dec  9 16:00:15.273 INF AssetServer Info: middleware=true handler=false
+Dec  9 16:00:15.273 INF Platform Info: Go-WebView2Loader=true WebView2=158.0.4370.61 ID=25H2 Name=Windows 10 Home Version=2009 (Build: 26200) Branding=Windows 11 家庭版
+2026/12/09 16:00:15 [WebView2] Environment created successfully
+WebView page loaded
+window visible
+window hidden after close
+window shown again
+native confirmation dialog
+native confirmation: choice=false default=No PASS
+native confirmation dialog
+native confirmation: choice=true default=No PASS
+native cancellation dialog
+cancelled dialog closed
+native confirmation: cancellation PASS
+run=<nil> shutdown=true
+[1209/160016.085:ERROR:ui\gfx\win\window_impl.cc:172] Failed to unregister class Chrome_WidgetWin_0. Error = 1412

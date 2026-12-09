@@ -67,3 +67,44 @@ macOS ARM64 headless build: PASS
 ℹ skipped 0
 ℹ todo 0
 ℹ duration_ms 4578.4094
+
+=== 原生确认修复后回归 ===
+2026-12-09T16:00:48+08:00
+?   	github.com/liuzhiyong-alt/kitchen-pass	[no test files]
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	0.656s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/appdir	0.418s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/autostart	0.499s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/bridge	2.604s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/config	0.818s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/desktop	1.983s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/feishu	2.003s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/gui	0.374s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/mcpserver	1.036s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/runner	1.382s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/singleinstance	1.900s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/store	1.265s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/update	1.699s
+✔ 生成包含两个平台资产的版本 Feed 与校验清单 (15.519ms)
+✔ 拒绝无效版本及不完整资产 (5.7918ms)
+✔ 五页真实浏览器交互、SSE、失败反馈及凭证脱敏 (2367.6598ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2494.5383
+51d336e6b26caa7a5569debc23441e8fb05e327534ccd9bd4fe1f670c0c495fd *dist/kitchen-pass-windows-amd64.exe
+HTTP 200 /
+HTTP 200 /api/overview
+HTTP 200 /api/topics
+HTTP 200 /api/feishu
+HTTP 200 /api/mcp/status
+HTTP 200 /api/settings
+HTTP 200 /api/update/status
+MCP 初始化、四工具发现、通讯录读取通过
+MCP 外发请求需本地确认，拒绝后未发送
+HTTP 200 /api/mcp/status
+实际监听端口切换通过
+应用退出状态 0

@@ -53,7 +53,8 @@ mise exec -- node scripts/native-smoke.mjs dist/kitchen-pass-native-smoke.exe do
 | 真实飞书应用凭证、群权限、文档接入、Bot 对话 | INCONCLUSIVE | 未取得专门的联调应用和群授权；没有发送真实消息 |
 | 真实本机 T3 MCP 发现 | VERIFIED（发现），INCONCLUSIVE（鉴权） | 临时数据目录中的开发构建运行 `POST /api/health/recheck`，真实发现本机端口 3773，三次直接 HTTP 连接均返回 T3 MCP HTTP 401；未获取或打印凭据 |
 | T3 自动只读查证及跨设备执行 | NOT VERIFIED | 当前 T3 的权限模型未提供可证明的强制只读执行接缝；主动拒绝 |
-| 系统通知实际投递、原生批准发送按钮、真实升级安装 | INCONCLUSIVE | 已实现原生接缝；测试只使用离线拒绝、本地替身与临时文件，没有实际发送通知、外部消息或安装更新 |
+| Windows 原生确认按钮（拒绝、接受、取消） | VERIFIED | `mise exec -- go run -tags desktop_smoke ./internal/desktop/smoke`；真实 Win32 测试窗口默认按钮为 No，接受/拒绝/取消均有正确返回。仅测试本进程模拟确认，不连接消息或更新业务；[原始输出](evidence/native-confirm-results.txt) |
+| 系统通知实际投递、真实批准外发与升级安装 | INCONCLUSIVE | 原生确认本身已实测；没有实际发送通知、外部消息或安装更新 |
 | Race detector | INCONCLUSIVE | 当前 Windows 未配置 CGO C 编译器 |
 
 ## 与设计的差异及限制
@@ -85,5 +86,15 @@ Gemini 4 Neon High 在 `546ac96` 独立复跑 Go 全包、vet、Node 三项测�
 | 中：飞书 WS 显式 443；群机器人接口 | TLS bootstrap 允许标准端口 443 | `internal/feishu/listener_test.go`；群机器人接口真实权限和路径未确认 |
 | 低：界面与文档细节 | 去除伪窗控、修正 T3 路径、导出 JSON 文件、MCP 会话数，清理重复注释/死选择器 | UI 与原生复验；Wails 外部链接是否始终打开系统浏览器待实机确认 |
 | 低：审计轨迹不完整 | 增加本记录、原生及替身截图、复跑日志、二次实例唤醒和准确的关窗烟测命令 | 本文件、`decisions.tsv`、`scripts/native-smoke.mjs` |
+
+## 最终复核补充
+
+Gemini 4 Neon High 对 `5a64cc6` 独立复跑 Go、vet、Node、离线烟测，均通过，但发现 Windows 原生确认的阻断：Wails beta.24 的 Question 回调只比较 `Yes`/`No` 英文标签，中文标签无法触发任何回调，默认焦点错误。该版本的复核结论为 NOT VERIFIED，不能作为最终验收通过。
+
+- Windows 改用 Win32 `MessageBox` 的数值结果和 `MB_DEFBUTTON2`，不依赖本地化标签；真实测试窗口验证 No、Yes、默认焦点及取消后不重复弹框，见 [native-confirm-results.txt](evidence/native-confirm-results.txt)。仅操作独立烟测进程内的指定测试窗口。
+- macOS 确认窗口互斥保持到实际关闭回调，而非 HTTP 请求取消，仍待 macOS 实机验证。关联 MacBook Pro 环境未响应。
+- 更新安装在原生确认前及确认后均检查忙碌状态；护栏提及标签不再为空，历史中本机 Bot 缺少姓名时回退配置名称。
+- 飞书连接测试和同步团队仍串行持有配置事务锁以避免凭证或群配置在应用结果时变化，可能延迟其他设置操作，保留为已知低优先级权衡。
+- 所有 Go、vet、Node 与 Windows 发布构建离线烟测重新通过，最终产物校验值见 [test-results.txt](evidence/test-results.txt) 的原生确认修复后回归。
 
 测试期间未发送真实飞书消息、未修改用户开机启动项、未执行真实更新安装，也未推送代码或触发发布。

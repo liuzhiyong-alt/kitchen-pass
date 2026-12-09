@@ -19,7 +19,7 @@ func replyText(r bridge.Reply) (string, error) {
 		if !validOpenID(id) {
 			return "", errors.New("无效用户身份")
 		}
-		fmt.Fprintf(&out, "<at user_id=\"%s\"></at> ", id)
+		fmt.Fprintf(&out, "<at user_id=\"%s\">%s</at> ", id, id)
 	}
 	out.WriteString(plainFeishuText(r.Content))
 	return out.String(), nil

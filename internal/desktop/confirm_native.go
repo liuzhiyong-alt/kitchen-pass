@@ -4,9 +4,8 @@ package desktop
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
-
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 var confirmationOpen atomic.Bool
@@ -20,22 +19,15 @@ func ConfirmSend(ctx context.Context, target, content string) bool {
 	return ConfirmAction(ctx, "确认发送", target+"\n\n"+content, "确认发送")
 }
 
-// ConfirmAction 在原生窗口显示一次明确的高影响操作确认，默认按钮为拒绝。
+// ConfirmAction 在原生窗口显示明确确认，取消请求立即拒绝，但保留窗口互斥直到对话框真正关闭。
 func ConfirmAction(ctx context.Context, title, message, accept string) bool {
-	if active.Load() == nil || !confirmationOpen.CompareAndSwap(false, true) {
+	if ctx.Err() != nil || active.Load() == nil || !confirmationOpen.CompareAndSwap(false, true) {
 		return false
 	}
-	defer confirmationOpen.Store(false)
 	result := make(chan bool, 1)
-	dialog := application.Get().Dialog.Question().SetTitle("Kitchen Pass · " + title).SetMessage(message)
-	if window, ok := application.Get().Window.GetByName("main"); ok {
-		dialog.AttachToWindow(window)
-	}
-	reject := dialog.AddButton("拒绝").OnClick(func() { result <- false })
-	dialog.SetDefaultButton(reject)
-	dialog.SetCancelButton(reject)
-	dialog.AddButton(accept).OnClick(func() { result <- true })
-	dialog.Show()
+	var once sync.Once
+	finish := func(allow bool) { once.Do(func() { confirmationOpen.Store(false); result <- allow }) }
+	showConfirmation(ctx, "Kitchen Pass · "+title, message, accept, finish)
 	select {
 	case allow := <-result:
 		return allow && ctx.Err() == nil

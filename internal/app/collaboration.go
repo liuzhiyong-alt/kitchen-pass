@@ -261,6 +261,9 @@ func (b *Collaboration) ReadThread(ctx context.Context, r mcpserver.ReadThreadRe
 			role = store.RolePeerAI
 			if event.SenderID == c.Feishu.BotOpenID {
 				role = store.RoleSelfAI
+				if name == "" {
+					name = c.Feishu.BotName
+				}
 			}
 		}
 		for _, member := range c.Feishu.Colleagues {

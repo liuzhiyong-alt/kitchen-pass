@@ -77,6 +77,9 @@ func makeOperations(ctx context.Context, cancel context.CancelFunc, opts startOp
 			case "dismiss":
 				return updates.Dismiss()
 			case "apply":
+				if !force && engine.ActiveCount() > 0 {
+					return gui.ErrUpdateBusy
+				}
 				candidate := updates.Status()
 				if candidate.State != "ready" || opts.headless || !desktop.ConfirmAction(requestCtx, "安装更新", fmt.Sprintf("安装版本 %s 并重新启动 Kitchen Pass？", candidate.NewVersion), "安装并重启") {
 					return gui.ErrConfirmationRequired

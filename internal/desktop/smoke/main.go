@@ -42,6 +42,7 @@ func main() {
 			fail("关窗导致桌面退出")
 		}
 		waitFor("window shown again", func() bool { return shown.Load() && window.IsVisible() })
+		confirmDialogs()
 		if !desktop.Stop() {
 			fail("无法请求桌面退出")
 		}
