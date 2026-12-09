@@ -134,5 +134,5 @@ func Decode(w http.ResponseWriter, r *http.Request, value any) error {
 
 // HTTPServer 设置请求头超时，SSE 连接不设全局写入超时。
 func HTTPServer(addr string, h http.Handler) *http.Server {
-	return &http.Server{Addr: addr, Handler: LocalOnly(h), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	return &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html"
 	"strings"
 
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/bridge"
@@ -22,7 +21,7 @@ func replyText(r bridge.Reply) (string, error) {
 		}
 		fmt.Fprintf(&out, "<at user_id=\"%s\"></at> ", id)
 	}
-	out.WriteString(html.EscapeString(r.Content))
+	out.WriteString(plainFeishuText(r.Content))
 	return out.String(), nil
 }
 

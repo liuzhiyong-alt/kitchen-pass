@@ -28,6 +28,10 @@ func (a *API) approve(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "审批不可用")
 		return
 	}
+	if *body.Allow && (a.Ops.ConfirmApproval == nil || !a.Ops.ConfirmApproval(r.Context(), r.PathValue("id"))) {
+		fail(w, 403, "用户未在原生窗口确认发送")
+		return
+	}
 	if err := a.Ops.DecideApproval(r.PathValue("id"), *body.Allow); err != nil {
 		fail(w, 409, "确认请求已结束")
 		return

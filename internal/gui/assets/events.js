@@ -39,7 +39,6 @@ function bindOverview() {
   $('approvalList').addEventListener('click',e => {
     const button=e.target.closest('[data-approval]'); if(!button) return;
     const allow=button.dataset.allow==='true';
-    if(allow&&!confirm('确认向上述目标发送完整消息？'))return;
     mutate(`approvals/${pathID(button.dataset.approval)}`,'POST',{allow},['overview'],allow?'已批准发送':'已拒绝发送');
   });
   on('modeField',e => {
@@ -140,7 +139,10 @@ function teamConfig(data) {
 async function exportTeam() {
   try {
     const f = await request('feishu/team/export','GET',undefined,true);
-    await copy(JSON.stringify(teamConfig(f),null,2));
+    const blob = new Blob([JSON.stringify(teamConfig(f),null,2)],{type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href=url;link.download='kitchen-pass-team.json';link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);showToast('已生成脱敏 JSON 文件');
   } catch (error) { showToast(`导出失败：${error.message}`); }
 }
 function bindFeishu() {
@@ -192,7 +194,7 @@ function bindMcp() {
 function bindSettings() {
   const segments = [['themeSeg','th','ui','theme'],['navSeg','nav','ui','navigation'],['maxTurnsSeg','turns','guard','max_bot_turns',Number],['timeoutSeg','m','guard','timeout_seconds',v => Number(v)*60]];
   segments.forEach(([id,key,section,field,convert = String]) => bind(`#${id} button`,b => updateSettings(section,{[field]:convert(b.dataset[key])})));
-  const switches = [['swAuto','ui','auto_start'],['swMotion','ui','reduce_motion'],['swQuit','ui','check_before_quit'],['swCheck','update','auto_check'],['swDownload','update','auto_download'],['swRestart','update','auto_restart']];
+  const switches = [['swAuto','ui','auto_start'],['swMotion','ui','reduce_motion'],['swNotify','ui','notifications'],['swQuit','ui','check_before_quit'],['swCheck','update','auto_check'],['swDownload','update','auto_download'],['swRestart','update','auto_restart']];
   switches.forEach(([id,section,field]) => on(id,() => updateSettings(section,{[field]:$(id).getAttribute('aria-checked') !== 'true'})));
   const inputs = [['runnerPort','runner','t3_port'],['guardPrompt','guard','system_prompt'],['mirrorPrefix','update','mirror_prefix'],['feedURL','update','custom_feed_url']];
   inputs.forEach(([id,section,field]) => $(id).addEventListener('change',async () => {
@@ -204,7 +206,8 @@ function bindSettings() {
   }));
   on('updateCheck',() => mutate('update/check','POST',{},['update'],null));
   on('updateDownload',() => mutate('update/download','POST',{},['update'],null));
-  on('updateApply',() => { if(confirm('安装更新并在空闲后重启？')) mutate('update/apply','POST',{force:false},['update'],null); });
+  on('updateRelease',() => { const url=state.update?.url; if(url && new URL(url).protocol==='https:') window.open(url,'_blank','noopener'); });
+  on('updateApply',() => { mutate('update/apply','POST',{force:false},['update'],null); });
   on('updateDismiss',() => mutate('update/dismiss','POST',{},['update'],null));
   on('updatePill',() => { setView('settings'); all('.set-panel').forEach(p => p.hidden = p.dataset.panel !== 'update'); text('crumbTitle','自动更新'); });
 }

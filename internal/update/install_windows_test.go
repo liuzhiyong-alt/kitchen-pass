@@ -31,6 +31,10 @@ func TestWindowsInstallRollback(t *testing.T) {
 	if _, err = os.Stat(exe + ".old"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("旧备份仍存在：%v", err)
 	}
+	// 模拟上一次重启时旧进程仍占用文件，之后留下可清理的备份。
+	if err = os.WriteFile(exe+".old", []byte("previous fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err = install(context.Background(), exe, pkg, a, nil); err != nil {
 		t.Fatal(err)
 	}

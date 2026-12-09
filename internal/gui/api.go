@@ -2,6 +2,7 @@ package gui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -9,8 +10,15 @@ import (
 	"time"
 
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/config"
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/mcpserver"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/store"
 )
+
+// ErrUpdateBusy 表示更新安装被实际活跃协作任务阻止。
+var ErrUpdateBusy = errors.New("协作任务进行中，请等待任务完成后重新确认安装")
+
+// ErrConfirmationRequired 表示原生确认未完成。
+var ErrConfirmationRequired = errors.New("需要在原生窗口确认操作")
 
 // Health 表示已探测的服务状态，不把配置完成误当作在线。
 type Health struct {
@@ -31,15 +39,16 @@ type Operations struct {
 	TeamSync           func(context.Context) error
 	ConfigChanged      func(context.Context, config.Config, config.Config) error
 	CredentialsChanged func()
-	MCPTools           func() any
+	MCPStatus          func(context.Context) (mcpserver.Status, error)
 	UpdateStatus       func() any
 	UpdateAction       func(context.Context, string, bool) error
-	Quit               func(context.Context, bool, bool) error
+	Quit               func(context.Context, bool, bool) (func(), error)
 	Show               func() bool
 	ResetTurns         func(context.Context, string) error
 	SetPaused          func(context.Context, string, bool) error
 	PendingApprovals   func() any
 	DecideApproval     func(string, bool) error
+	ConfirmApproval    func(context.Context, string) bool
 }
 
 // API 持有管理接口共享的本地状态与外部操作接缝。
@@ -240,19 +249,27 @@ func (a *API) pauseTopic(w http.ResponseWriter, r *http.Request) {
 // mcpStatus 返回工具描述及最近 50 条审计记录。
 func (a *API) mcpStatus(w http.ResponseWriter, r *http.Request) {
 	c := a.Config.Snapshot().MCP
-	logs, err := a.Store.ListMCPCallLogs(r.Context(), 50)
+	var tools any = []any{}
+	var sessions int
+	var logs []store.MCPCallLog
+	var err error
+	if a.Ops.MCPStatus != nil {
+		var status mcpserver.Status
+		status, err = a.Ops.MCPStatus(r.Context())
+		tools = status.Tools
+		sessions = status.Sessions
+		logs = status.RecentCalls
+	} else {
+		logs, err = a.Store.ListMCPCallLogs(r.Context(), 50)
+	}
 	if err != nil {
-		fail(w, 500, "读取 MCP 记录失败")
+		fail(w, 500, "读取 MCP 状态失败")
 		return
 	}
 	if logs == nil {
 		logs = []store.MCPCallLog{}
 	}
-	var tools any = []any{}
-	if a.Ops.MCPTools != nil {
-		tools = a.Ops.MCPTools()
-	}
-	JSON(w, 200, map[string]any{"bind": c.Bind, "port": c.Port, "url": mcpURL(c.Port), "tools": tools, "logs": logs})
+	JSON(w, 200, map[string]any{"bind": c.Bind, "port": c.Port, "url": mcpURL(c.Port), "tools": tools, "sessions": sessions, "logs": logs})
 }
 
 // updateStatus 返回真实更新器状态；开发构建没有升级候选。
@@ -279,6 +296,10 @@ func (a *API) updateAction(action string) http.HandlerFunc {
 			return
 		}
 		if err := a.Ops.UpdateAction(r.Context(), action, body.Force); err != nil {
+			if errors.Is(err, ErrUpdateBusy) || errors.Is(err, ErrConfirmationRequired) {
+				fail(w, 409, err.Error())
+				return
+			}
 			fail(w, 409, "更新操作失败或尚未就绪")
 			return
 		}
@@ -288,6 +309,14 @@ func (a *API) updateAction(action string) http.HandlerFunc {
 
 // quit 在有实际运行中的任务时要求确认，再交给应用生命周期处理。
 func (a *API) quit(w http.ResponseWriter, r *http.Request) {
+	// 先完整读取请求体，避免 Windows TCP 在退出时因未读请求内容重置连接。
+	if r.ContentLength != 0 {
+		var body struct{}
+		if Decode(w, r, &body) != nil {
+			fail(w, 400, "无效退出请求")
+			return
+		}
+	}
 	force := r.URL.Query().Get("force") == "1"
 	drain := r.URL.Query().Get("drain") == "1"
 	if !force && !drain && a.Config.Snapshot().UI.CheckBeforeQuit && a.health().Active > 0 {
@@ -299,7 +328,8 @@ func (a *API) quit(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "退出操作不可用")
 		return
 	}
-	if err := a.Ops.Quit(r.Context(), force, drain); err != nil {
+	after, err := a.Ops.Quit(r.Context(), force, drain)
+	if err != nil {
 		fail(w, 409, "退出操作失败")
 		return
 	}
@@ -307,6 +337,11 @@ func (a *API) quit(w http.ResponseWriter, r *http.Request) {
 		a.Events.Publish("app.draining")
 	}
 	JSON(w, 200, map[string]bool{"ok": true})
+	// 确认响应已经交给传输层，再开始关闭监听器与进程。
+	_ = http.NewResponseController(w).Flush()
+	if after != nil {
+		after()
+	}
 }
 
 // show 唤醒当前桌面窗口。

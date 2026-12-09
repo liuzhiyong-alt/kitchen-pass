@@ -4,28 +4,44 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html"
 	"net/url"
 	"strings"
 	"sync"
 
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/config"
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/feishu"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/mcpserver"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/store"
 )
 
 // Collaboration 将本机 MCP 工具连接至已配置的团队与明确获准的飞书操作。
 type Collaboration struct {
-	Config    *config.Manager
-	Store     *store.Store
-	Services  *Services
-	Approvals *Approvals
-	mu        sync.Mutex
-	approved  map[context.Context]sendPlan
-	Notify    func()
+	Config         *config.Manager
+	Store          *store.Store
+	Services       *Services
+	Approvals      *Approvals
+	mu             sync.Mutex
+	approved       map[context.Context]sendPlan
+	Notify         func()
+	clientOverride func(string) (conversationClient, error)
 }
 
-type sendPlan struct{ chatID, rootID, threadID, content, title, target, appID string }
+// conversationClient 是已授权普通话题读写的窄接口，便于用本地测试替身验证持久化。
+type conversationClient interface {
+	SendTopic(context.Context, string, string, bool) (feishu.Event, error)
+	Reply(context.Context, string, string, bool) (feishu.Event, error)
+	ReadThread(context.Context, string, int) ([]feishu.Event, error)
+}
+
+// client 创建与已批准应用身份一致的客户端。
+func (b *Collaboration) client(expectedApp string) (conversationClient, error) {
+	if b.clientOverride != nil {
+		return b.clientOverride(expectedApp)
+	}
+	return b.Services.ClientForApp(expectedApp)
+}
+
+type sendPlan struct{ chatID, chatName, rootID, threadID, content, title, target, appID, participants string }
 
 // ListColleagues 返回脱敏团队通讯录。
 func (b *Collaboration) ListColleagues(_ context.Context, _ mcpserver.ListColleaguesRequest) (mcpserver.ListColleaguesResult, error) {
@@ -81,9 +97,10 @@ func (b *Collaboration) prepare(ctx context.Context, req mcpserver.SendRequest) 
 			return p, err
 		}
 		p.title = r.Title
-		p.content = mentions + "\n" + html.EscapeString(r.Title) + "\n" + html.EscapeString(r.Question)
+		p.participants = strings.Join(r.Colleagues, "、")
+		p.content = mentions + "\n" + plainFeishuText(r.Title) + "\n" + plainFeishuText(r.Question)
 		for _, link := range r.DocURLs {
-			p.content += "\n" + html.EscapeString(link)
+			p.content += "\n" + plainFeishuText(link)
 		}
 	} else if req.Reply != nil {
 		r := req.Reply
@@ -103,13 +120,17 @@ func (b *Collaboration) prepare(ctx context.Context, req mcpserver.SendRequest) 
 		if err != nil {
 			return p, err
 		}
-		p.content = bots + humans + "\n" + html.EscapeString(r.Content)
+		p.content = bots + humans + "\n" + plainFeishuText(r.Content)
 	} else {
 		return p, errors.New("无效发送请求")
 	}
 	for _, g := range c.Feishu.AllowedGroups {
 		if g.Enabled && g.ID == p.chatID {
+			p.chatName = g.Name
 			p.target = fmt.Sprintf("%s (%s) · %s", g.Name, g.ID, p.title)
+			if p.rootID != "" {
+				p.target += " · 根消息 " + p.rootID
+			}
 			return p, nil
 		}
 	}
@@ -120,7 +141,7 @@ func (b *Collaboration) prepare(ctx context.Context, req mcpserver.SendRequest) 
 func mentionText(members []config.Colleague, names []string, human bool) (string, error) {
 	var out strings.Builder
 	for _, name := range names {
-		var id string
+		var id, label string
 		matches := 0
 		for _, m := range members {
 			matched := m.Name == name || m.ID == name || m.BotName == name
@@ -129,23 +150,26 @@ func mentionText(members []config.Colleague, names []string, human bool) (string
 			}
 			if matched {
 				matches++
-				id = m.BotOpenID
+				id, label = m.BotOpenID, m.BotName
+				if label == "" {
+					label = m.Name
+				}
 				if human {
-					id = m.UserOpenID
+					id, label = m.UserOpenID, m.Name
 				}
 			}
 		}
 		if matches != 1 || !validOpenID(id) {
 			return "", errors.New("成员不存在、身份不明确或映射无效")
 		}
-		fmt.Fprintf(&out, "<at user_id=\"%s\"></at> ", id)
+		fmt.Fprintf(&out, "<at user_id=\"%s\">%s</at> ", id, plainFeishuText(label))
 	}
 	return out.String(), nil
 }
 
 // validOpenID 限制提及标签的语法及身份类型。
 func validOpenID(id string) bool {
-	if !strings.HasPrefix(id, "ou_") {
+	if len(id) <= 3 || !strings.HasPrefix(id, "ou_") {
 		return false
 	}
 	for _, r := range id {
@@ -154,6 +178,11 @@ func validOpenID(id string) bool {
 		}
 	}
 	return true
+}
+
+// plainFeishuText 仅转义标签边界，普通引号和 & 保持原样；真实平台显示需联调确认。
+func plainFeishuText(text string) string {
+	return strings.NewReplacer("<", "&lt;", ">", "&gt;").Replace(text)
 }
 
 // consume 消费已审批的请求，配置变化或取消后拒绝实际发送。
@@ -178,7 +207,7 @@ func (b *Collaboration) AskColleague(ctx context.Context, r mcpserver.AskColleag
 	if err != nil {
 		return mcpserver.AskColleagueResult{}, err
 	}
-	client, err := b.Services.Client()
+	client, err := b.client(p.appID)
 	if err != nil {
 		return mcpserver.AskColleagueResult{}, err
 	}
@@ -189,7 +218,7 @@ func (b *Collaboration) AskColleague(ctx context.Context, r mcpserver.AskColleag
 	if event.ThreadID == "" {
 		return mcpserver.AskColleagueResult{}, errors.New("飞书未返回话题 ID，请在群内核对已发送消息")
 	}
-	if err = b.Store.UpsertThread(ctx, store.ThreadMapping{FeishuThreadID: event.ThreadID, RootMessageID: event.RootMessageID, ChatID: p.chatID, TopicTitle: p.title, Status: store.StatusDone}); err != nil {
+	if err = b.Store.EnsureThread(ctx, store.ThreadMapping{FeishuThreadID: event.ThreadID, RootMessageID: event.RootMessageID, ChatID: p.chatID, ChatName: p.chatName, TopicTitle: p.title, ParticipantsSummary: p.participants, Status: store.StatusActive}); err != nil {
 		return mcpserver.AskColleagueResult{}, err
 	}
 	if _, err = b.Store.AppendTopicMessage(ctx, store.TopicMessage{FeishuThreadID: event.ThreadID, FeishuMsgID: event.MessageID, Role: store.RoleSelfAI, SenderName: b.Config.Snapshot().Feishu.BotName, Content: event.Content, CreatedAt: event.Timestamp}); err != nil {
@@ -213,7 +242,7 @@ func (b *Collaboration) ReadThread(ctx context.Context, r mcpserver.ReadThreadRe
 	if !allowed {
 		return mcpserver.ReadThreadResult{}, errors.New("话题不在白名单")
 	}
-	client, err := b.Services.Client()
+	client, err := b.client("")
 	if err != nil {
 		return mcpserver.ReadThreadResult{}, err
 	}
@@ -227,13 +256,34 @@ func (b *Collaboration) ReadThread(ctx context.Context, r mcpserver.ReadThreadRe
 			return mcpserver.ReadThreadResult{}, errors.New("话题群不匹配")
 		}
 		role := store.RolePeerHuman
+		name := event.SenderName
 		if event.SenderType == "app" {
 			role = store.RolePeerAI
 			if event.SenderID == c.Feishu.BotOpenID {
 				role = store.RoleSelfAI
 			}
 		}
-		out.Messages = append(out.Messages, mcpserver.ThreadMessage{TopicMessage: store.TopicMessage{FeishuThreadID: r.ThreadID, FeishuMsgID: event.MessageID, Role: role, SenderName: event.SenderName, Content: event.Content, CreatedAt: event.Timestamp}})
+		for _, member := range c.Feishu.Colleagues {
+			if event.SenderType == "user" && member.UserOpenID == event.SenderID {
+				if member.BotOpenID == c.Feishu.BotOpenID {
+					role = store.RoleSelfHuman
+				}
+				if name == "" {
+					name = member.Name
+				}
+				break
+			}
+			if event.SenderType == "app" && member.BotOpenID == event.SenderID {
+				if name == "" {
+					name = member.BotName
+				}
+				break
+			}
+		}
+		if name == "" {
+			name = event.SenderID
+		}
+		out.Messages = append(out.Messages, mcpserver.ThreadMessage{TopicMessage: store.TopicMessage{FeishuThreadID: r.ThreadID, FeishuMsgID: event.MessageID, Role: role, SenderName: name, Content: event.Content, CreatedAt: event.Timestamp}})
 	}
 	return out, nil
 }
@@ -244,7 +294,7 @@ func (b *Collaboration) ReplyThread(ctx context.Context, r mcpserver.ReplyThread
 	if err != nil {
 		return mcpserver.ReplyThreadResult{}, err
 	}
-	client, err := b.Services.Client()
+	client, err := b.client(p.appID)
 	if err != nil {
 		return mcpserver.ReplyThreadResult{}, err
 	}
@@ -254,6 +304,9 @@ func (b *Collaboration) ReplyThread(ctx context.Context, r mcpserver.ReplyThread
 	}
 	_, err = b.Store.AppendTopicMessage(ctx, store.TopicMessage{FeishuThreadID: p.threadID, FeishuMsgID: event.MessageID, Role: store.RoleSelfAI, SenderName: b.Config.Snapshot().Feishu.BotName, Content: event.Content, CreatedAt: event.Timestamp})
 	if err != nil {
+		return mcpserver.ReplyThreadResult{}, err
+	}
+	if err = b.Store.TouchThread(ctx, p.threadID); err != nil {
 		return mcpserver.ReplyThreadResult{}, err
 	}
 	b.changed()

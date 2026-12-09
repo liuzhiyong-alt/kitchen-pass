@@ -71,6 +71,7 @@ type UIConfig struct {
 	Navigation      string `json:"navigation"`
 	AutoStart       bool   `json:"auto_start"`
 	ReduceMotion    bool   `json:"reduce_motion"`
+	Notifications   bool   `json:"notifications"`
 	CheckBeforeQuit bool   `json:"check_before_quit"`
 }
 

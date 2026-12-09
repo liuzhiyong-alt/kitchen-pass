@@ -87,7 +87,7 @@ func TestListenLifecycle(t *testing.T) {
 		if r.URL.Path != larkws.GenEndpointUri || r.Method != "POST" {
 			t.Error("wrong bootstrap request")
 		}
-		return response(r, 200, `{"code":0,"data":{"URL":"wss://msg-frontier.feishu.cn/ws?device_id=test&service_id=1","ClientConfig":{"ReconnectCount":0,"PingInterval":3600}}}`), nil
+		return response(r, 200, `{"code":0,"data":{"URL":"wss://msg-frontier.feishu.cn:443/ws?device_id=test&service_id=1","ClientConfig":{"ReconnectCount":0,"PingInterval":3600}}}`), nil
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

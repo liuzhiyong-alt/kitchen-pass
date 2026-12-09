@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/app"
@@ -138,7 +139,11 @@ func run(ctx context.Context, opts startOptions) error {
 	approvals := app.NewApprovals(func() { events.Publish("approval.changed") })
 	collaboration := &app.Collaboration{Config: cfg, Store: db, Services: services, Approvals: approvals, Notify: func() { events.Publish("topic.updated") }}
 	messenger := app.BridgeMessenger{Collaboration: collaboration}
-	engine := bridge.New(cfg, db, bridge.Options{Messenger: messenger, ApproveReply: messenger.Approve, OnUpdate: func(bridge.Update) { events.Publish("topic.updated") }})
+	notifier := &notices{cfg: cfg, db: db, enabled: !opts.offline && !opts.headless, escalated: map[string]bool{}}
+	services.OnConnectionLost = func() {
+		notifier.send("Kitchen Pass · 飞书连接异常", "飞书长连接停止，请打开控制台检查。")
+	}
+	engine := bridge.New(cfg, db, bridge.Options{Messenger: messenger, ApproveReply: messenger.Approve, OnUpdate: func(u bridge.Update) { events.Publish("topic.updated"); notifier.topic(u) }})
 	defer func() {
 		cancel()
 		services.Stop()
@@ -151,16 +156,27 @@ func run(ctx context.Context, opts startOptions) error {
 		for _, m := range event.Mentions {
 			mentions = append(mentions, m.ID)
 		}
-		_, err := engine.Handle(ctx, bridge.Event{MessageID: event.MessageID, ThreadID: event.ThreadID, RootMessageID: event.RootMessageID, ChatID: event.ChatID, SenderID: event.SenderID, SenderType: event.SenderType, Content: event.Content, Mentions: mentions, Timestamp: event.Timestamp})
+		disposition, err := engine.Handle(ctx, bridge.Event{MessageID: event.MessageID, ThreadID: event.ThreadID, RootMessageID: event.RootMessageID, ChatID: event.ChatID, SenderID: event.SenderID, SenderType: event.SenderType, Content: event.Content, Mentions: mentions, Timestamp: event.Timestamp})
+		if err == nil && disposition == bridge.Accepted && slices.Contains(mentions, cfg.Snapshot().Feishu.BotOpenID) {
+			notifier.send("Kitchen Pass · 新协作消息", "收到已授权团队话题的提及，请查看话题记录。")
+		}
 		return err
 	}
 	mcp := mcpserver.New(collaboration, db, func() { events.Publish("mcp.called") })
 	api := &gui.API{Config: cfg, Store: db, Events: events, MCP: mcp}
 	host := app.NewHTTPHost(api.Handler())
 	defer host.Close()
-	api.Ops = makeOperations(ctx, cancel, opts, cfg, services, updates, host, events, engine)
+	api.Ops = makeOperations(ctx, cancel, opts, services, updates, host, engine)
+	api.Ops.MCPStatus = mcp.Status
 	api.Ops.PendingApprovals = func() any { return approvals.List() }
 	api.Ops.DecideApproval = approvals.Decide
+	api.Ops.ConfirmApproval = func(ctx context.Context, id string) bool {
+		if opts.headless || opts.offline {
+			return false
+		}
+		p, ok := approvals.Get(id)
+		return ok && desktop.ConfirmSend(ctx, p.Target, p.Content)
+	}
 	url, err := host.Listen(cfg.Snapshot().MCP.Port)
 	if err != nil {
 		return err
@@ -179,5 +195,5 @@ func run(ctx context.Context, opts startOptions) error {
 		return nil
 	}
 	go func() { <-ctx.Done(); desktop.Stop() }()
-	return desktop.Run(url, desktopHooks(ctx, cancel, cfg, api, services, updates, host))
+	return desktop.Run(url, desktopHooks(ctx, cancel, cfg, api, host))
 }

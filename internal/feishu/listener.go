@@ -126,7 +126,7 @@ func (b bootstrapClient) Do(req *http.Request) (*http.Response, error) {
 			return nil, invalid
 		}
 		u, err := url.Parse(result.Data.Url)
-		if err != nil || u.Scheme != "wss" || u.User != nil || u.Port() != "" || !officialHost(u.Hostname()) {
+		if err != nil || u.Scheme != "wss" || u.User != nil || u.Port() != "" && u.Port() != "443" || !officialHost(u.Hostname()) {
 			return nil, invalid
 		}
 	}

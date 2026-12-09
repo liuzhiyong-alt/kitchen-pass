@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -38,7 +39,7 @@ type Event struct {
 	Timestamp     int64     `json:"timestamp"`
 }
 
-// ReadThread 按时间升序拉取指定飞书 thread_id 的消息；limit=0 读取全部，不接受消息 ID 替代话题 ID。
+// ReadThread 按时间升序返回话题消息；limit=0 读取全部，正数读取最近记录，不接受消息 ID 替代话题 ID。
 func (c *Client) ReadThread(ctx context.Context, threadID string, limit int) ([]Event, error) {
 	if !validID(threadID) || strings.HasPrefix(threadID, "om_") || limit < 0 {
 		return nil, errors.New("feishu: invalid thread ID or limit")
@@ -47,8 +48,12 @@ func (c *Client) ReadThread(ctx context.Context, threadID string, limit int) ([]
 	if limit > 0 && limit < size {
 		size = limit
 	}
-	q := url.Values{"container_id_type": {"thread"}, "container_id": {threadID}, "sort_type": {"ByCreateTimeAsc"}, "page_size": {strconv.Itoa(size)}, "with_sender_name": {"true"}}
-	return collectPages(ctx, q, limit, func(ctx context.Context, q url.Values) (page[Event], error) {
+	order := "ByCreateTimeAsc"
+	if limit > 0 {
+		order = "ByCreateTimeDesc"
+	}
+	q := url.Values{"container_id_type": {"thread"}, "container_id": {threadID}, "sort_type": {order}, "page_size": {strconv.Itoa(size)}, "with_sender_name": {"true"}}
+	result, err := collectPages(ctx, q, limit, func(ctx context.Context, q url.Values) (page[Event], error) {
 		var r struct {
 			Data page[*larkim.Message] `json:"data"`
 		}
@@ -61,6 +66,10 @@ func (c *Client) ReadThread(ctx context.Context, threadID string, limit int) ([]
 		}
 		return p, err
 	})
+	if limit > 0 {
+		slices.Reverse(result)
+	}
+	return result, err
 }
 
 // SendTopic 向指定群发送根消息；调用方必须确认本地发送授权。话题群会由飞书分配 thread_id。

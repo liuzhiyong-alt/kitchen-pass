@@ -1,0 +1,14 @@
+=== Native WebView2 final smoke ===
+Dec  9 15:50:05.664 INF Build Info: Wails=v3.0.0-beta.24 Compiler=go1.26.10 GOOS=windows vcs=git vcs.time=2026-12-09T07:27:30Z -buildmode=exe CGO_ENABLED=0 GOAMD64=v1 vcs.revision=546ac96ea84b56b8b9287f1452c7b69dbcdec049 vcs.modified=true -compiler=gc -tags=desktop_evidence GOARCH=amd64
+Dec  9 15:50:05.687 INF Platform Info: Go-WebView2Loader=true WebView2=158.0.4370.61 ID=25H2 Name=Windows 10 Home Version=2009 (Build: 26200) Branding=Windows 11 家庭版
+Dec  9 15:50:05.688 INF AssetServer Info: middleware=true handler=false
+2026/12/09 15:50:05 [WebView2] Environment created successfully
+第二实例唤醒已有窗口并退出
+WebView2 overview 页面通过
+WebView2 activity 页面通过
+WebView2 feishu 页面通过
+WebView2 mcp 页面通过
+WebView2 settings 页面通过
+WebView2 真实审批拒绝通过
+[1209/155011.698:ERROR:ui\gfx\win\window_impl.cc:172] Failed to unregister class Chrome_WidgetWin_0. Error = 1412
+真实 Wails 应用退出状态 0

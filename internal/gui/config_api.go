@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -9,31 +10,49 @@ import (
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/config"
 )
 
-// changeConfig 保存经过配置层校验的配置，并由运行时应用变化。失败时恢复原配置。
-func (a *API) changeConfig(w http.ResponseWriter, r *http.Request, change func(*config.Config) error) {
+// applyConfig 串行保存配置，并应用运行时变化；失败时恢复原配置。
+func (a *API) applyConfig(ctx context.Context, change func(*config.Config) error) (bool, int, error) {
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
 	old := a.Config.Snapshot()
 	if err := a.Config.Update(change); err != nil {
-		fail(w, 400, err.Error())
-		return
+		return false, 400, err
 	}
+	next := a.Config.Snapshot()
 	if a.Ops.ConfigChanged != nil {
-		if err := a.Ops.ConfigChanged(r.Context(), old, a.Config.Snapshot()); err != nil {
+		if err := a.Ops.ConfigChanged(ctx, old, next); err != nil {
 			if restore := a.Config.Update(func(c *config.Config) error { *c = old; return nil }); restore != nil {
-				fail(w, 500, "配置应用失败且恢复失败")
-				return
+				return false, 500, errors.New("配置应用失败且恢复失败")
 			}
-			fail(w, 409, "无法应用新配置，已恢复原设置")
-			return
+			return false, 409, errors.New("无法应用新配置，已恢复原设置")
 		}
 	}
-	if old.MCP.Port != a.Config.Snapshot().MCP.Port {
-		a.Events.Publish("status.changed")
-		JSON(w, 200, map[string]bool{"ok": true, "rebound": true})
+	a.Events.Publish("status.changed")
+	return old.MCP.Port != next.MCP.Port, 200, nil
+}
+
+// changeConfig 将统一的配置提交结果转换为 HTTP 响应。
+func (a *API) changeConfig(w http.ResponseWriter, r *http.Request, change func(*config.Config) error) {
+	rebound, status, err := a.applyConfig(r.Context(), change)
+	if err != nil {
+		fail(w, status, err.Error())
 		return
 	}
-	a.complete(w, "status.changed")
+	JSON(w, 200, map[string]bool{"ok": true, "rebound": rebound})
+}
+
+// ToggleListening 供原生托盘使用与 HTTP 同一个配置事务入口。
+func (a *API) ToggleListening(ctx context.Context) error {
+	_, _, err := a.applyConfig(ctx, func(c *config.Config) error {
+		if c.Mode == config.ModeMCPOnly {
+			c.Mode = config.ModeFull
+			c.Listening = true
+		} else {
+			c.Listening = !c.Listening
+		}
+		return nil
+	})
+	return err
 }
 
 // listen 保存监听开关或运行模式。
@@ -167,6 +186,8 @@ func (a *API) credentials(w http.ResponseWriter, r *http.Request) {
 
 // testFeishu 调用真实飞书连通性验证器。
 func (a *API) testFeishu(w http.ResponseWriter, r *http.Request) {
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	a.run(w, r, a.Ops.FeishuTest, "status.changed")
 }
 
@@ -228,6 +249,8 @@ func (a *API) deleteTeam(w http.ResponseWriter, r *http.Request) {
 
 // syncTeam 从已允许的飞书协作群获取成员。
 func (a *API) syncTeam(w http.ResponseWriter, r *http.Request) {
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	a.run(w, r, a.Ops.TeamSync, "status.changed")
 }
 

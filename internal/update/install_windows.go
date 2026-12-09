@@ -45,6 +45,10 @@ func replaceInstalled(ctx context.Context, target, local, dir string, restart fu
 		return false, err
 	}
 	old := target + ".old"
+	// 上一次重启可能未能删除仍被占用的旧文件；新安装前再次清理。
+	if err := cleanupOld(target); err != nil {
+		return false, fmt.Errorf("清理旧版本失败：%w", err)
+	}
 	if err := moveFile(target, old); err != nil {
 		return false, fmt.Errorf("移走旧版本失败：%w", err)
 	}

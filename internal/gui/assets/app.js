@@ -1,3 +1,4 @@
+document.documentElement.dataset.platform = /Mac/.test(navigator.platform) ? 'mac' : 'other';
 const VIEW_META = {
   overview: ['使用', '总览'],
   activity: ['使用', '话题'],
@@ -104,7 +105,6 @@ function openPopover(anchorEl, options, currentVal, onSelect, searchable = false
   if (searchable) setTimeout(() => searchInp.focus(), 40);
 }
 
-/* 模态弹窗打开与退场动画 */
 // 打开模态弹窗并播放进入动效。
 function openModal(id) {
   const m = document.getElementById(id);
@@ -131,7 +131,7 @@ function setView(v) {
   document.getElementById('crumbGroup').textContent = VIEW_META[v][0];
   document.getElementById('crumbTitle').textContent = VIEW_META[v][1];
 
-  // 进入设置页自动展开设置子菜单，离开时平滑收起
+  // 根据当前页面同步子菜单展开状态。
   const actOpen = v === 'activity';
   document.getElementById('activitySubWrap').classList.toggle('open', actOpen);
   document.getElementById('sideActivityBtn').setAttribute('aria-expanded', String(actOpen));

@@ -90,13 +90,16 @@ func TestMessages(t *testing.T) {
 	c := mockClient(t, func(r *http.Request) (*http.Response, error) {
 		if r.Method == "GET" {
 			q := r.URL.Query()
-			if q.Get("container_id_type") != "thread" || q.Get("container_id") != "omt_a" || q.Get("sort_type") != "ByCreateTimeAsc" {
+			if q.Get("container_id_type") != "thread" || q.Get("container_id") != "omt_a" || q.Get("sort_type") != "ByCreateTimeDesc" {
 				t.Error("wrong thread query")
 			}
 			if q.Get("page_token") == "" {
-				return response(r, 200, `{"code":0,"data":{"has_more":true,"page_token":"p2","items":[{"message_id":"om_root","thread_id":"omt_a","chat_id":"oc_a","create_time":"1234","msg_type":"text","sender":{"id":"ou_human","sender_type":"user"},"body":{"content":"{\"text\":\"hello\"}"}}]}}`), nil
+				return response(r, 200, `{"code":0,"data":{"has_more":true,"page_token":"p2","items":[{"message_id":"om_reply","root_id":"om_root","thread_id":"omt_a","chat_id":"oc_a","create_time":"2345","msg_type":"text","sender":{"id":"cli_x","open_bot_id":"ou_bot","sender_type":"app"},"mentions":[{"id":"ou_human","name":"Human"}],"body":{"content":"{\"text\":\"reply\"}"}}]}}`), nil
 			}
-			return response(r, 200, `{"code":0,"data":{"items":[{"message_id":"om_reply","root_id":"om_root","thread_id":"omt_a","chat_id":"oc_a","msg_type":"text","sender":{"id":"cli_x","open_bot_id":"ou_bot","sender_type":"app"},"mentions":[{"id":"ou_human","name":"Human"}],"body":{"content":"{\"text\":\"reply\"}"}}]}}`), nil
+			if q.Get("page_token") == "older" {
+				t.Fatal("读取超出最近两条的限制")
+			}
+			return response(r, 200, `{"code":0,"data":{"has_more":true,"page_token":"older","items":[{"message_id":"om_root","thread_id":"omt_a","chat_id":"oc_a","create_time":"1234","msg_type":"text","sender":{"id":"ou_human","sender_type":"user"},"body":{"content":"{\"text\":\"hello\"}"}}]}}`), nil
 		}
 		writes++
 		var b map[string]any

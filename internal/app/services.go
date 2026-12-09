@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"sync"
 	"time"
 
@@ -14,16 +15,17 @@ import (
 
 // Services 管理飞书连接与 T3 真实健康状态。生命周期与配置读取分开，避免重连互相抢占。
 type Services struct {
-	cfg       *config.Manager
-	events    *gui.Events
-	ctx       context.Context
-	offline   bool
-	mu        sync.RWMutex
-	health    gui.Health
-	lifecycle sync.Mutex
-	cancel    context.CancelFunc
-	done      chan struct{}
-	OnEvent   func(context.Context, feishu.Event) error
+	cfg              *config.Manager
+	events           *gui.Events
+	ctx              context.Context
+	offline          bool
+	mu               sync.RWMutex
+	health           gui.Health
+	lifecycle        sync.Mutex
+	cancel           context.CancelFunc
+	done             chan struct{}
+	OnEvent          func(context.Context, feishu.Event) error
+	OnConnectionLost func()
 }
 
 // NewServices 创建外部连接管理器，不立即建立网络连接。
@@ -35,18 +37,24 @@ func NewServices(ctx context.Context, cfg *config.Manager, events *gui.Events, o
 func (s *Services) Health() gui.Health { s.mu.RLock(); defer s.mu.RUnlock(); return s.health }
 
 // Client 根据当前个人应用凭证创建客户端。离线验收环境绝不访问平台。
-func (s *Services) Client() (*feishu.Client, error) {
+func (s *Services) Client() (*feishu.Client, error) { return s.ClientForApp("") }
+
+// ClientForApp 确保发送使用授权时相同的应用身份；不在离线验收模式访问平台。
+func (s *Services) ClientForApp(expectedApp string) (*feishu.Client, error) {
 	if s.offline {
 		return nil, errors.New("离线模式")
 	}
 	v := s.cfg.Secrets()
+	if expectedApp != "" && v.AppID != expectedApp {
+		return nil, errors.New("飞书应用身份已变化")
+	}
 	return feishu.New(feishu.Config{AppID: v.AppID, AppSecret: v.AppSecret})
 }
 
 // Runner 返回配置对应的 T3 探测器。
 func (s *Services) Runner() *runner.T3CodeRunner {
 	r := s.cfg.Snapshot().Runner
-	return runner.NewT3CodeRunner(runner.T3Options{Origin: r.T3Origin, Port: r.T3Port})
+	return runner.NewT3CodeRunner(runner.T3Options{Origin: r.T3Origin, Port: r.T3Port, BearerToken: os.Getenv("KITCHEN_PASS_T3_MCP_TOKEN")})
 }
 
 // Recheck 重新探测本机 MCP 服务，区分连通与只读执行能力。
@@ -62,7 +70,7 @@ func (s *Services) Recheck(ctx context.Context) error {
 	s.health.T3Connected = h.Available
 	s.health.T3Port = h.Port
 	s.health.T3Detail = h.ExecutionBlocked
-	if s.health.T3Detail == "" {
+	if !h.Available && h.Error != "" {
 		s.health.T3Detail = h.Error
 	}
 	s.mu.Unlock()
@@ -167,7 +175,9 @@ func (s *Services) Restart() {
 	go func() {
 		defer close(done)
 		defer s.setConnected(false)
-		_ = client.ListenWithStatus(ctx, s.OnEvent, s.setConnected)
+		if err := client.ListenWithStatus(ctx, s.OnEvent, s.setConnected); err != nil && ctx.Err() == nil && s.OnConnectionLost != nil {
+			s.OnConnectionLost()
+		}
 	}()
 }
 

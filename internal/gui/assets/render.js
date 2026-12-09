@@ -113,7 +113,7 @@ function renderMcp() {
   const m = state.mcp;
   if (!m) return;
   setStatus($('mcpState'),m.url ? '运行中' : '未就绪',m.url ? 'green' : 'muted');
-  text('mcpToolCount',`${list(m.tools).length} 个协作工具`);
+  text('mcpToolCount',`${list(m.tools).length} 个协作工具 · ${m.sessions ?? '—'} 个会话`);
   text('copyMcpUrlBtn',m.url ? `${m.url} ⧉` : '—'); inputValue('mcpPort',m.port);
   select('#mcpBindSeg button',m.bind === '0.0.0.0' ? 'lan' : 'local','bind');
   $('mcpTools').innerHTML = list(m.tools).map(t => `<div class="row"><div class="who"><div class="name"><code>${h(t.name)}</code></div><div class="sub">${h(t.description)}</div></div></div>`).join('') || empty('暂无注册工具');
@@ -133,7 +133,7 @@ function renderSettings() {
   select('#themeSeg button',theme,'th'); select('#navSeg button',ui.navigation || 'side','nav');
   select('#maxTurnsSeg button',guard.max_bot_turns,'turns'); select('#timeoutSeg button',guard.timeout_seconds / 60,'m');
   inputValue('runnerPort',s.runner?.t3_port || ''); inputValue('guardPrompt',guard.system_prompt);
-  toggle('swAuto',ui.auto_start); toggle('swMotion',ui.reduce_motion); toggle('swQuit',ui.check_before_quit);
+  toggle('swAuto',ui.auto_start); toggle('swMotion',ui.reduce_motion); toggle('swNotify',ui.notifications); toggle('swQuit',ui.check_before_quit);
   toggle('swCheck',update.auto_check); toggle('swDownload',update.auto_download); toggle('swRestart',update.auto_restart);
   inputValue('mirrorPrefix',update.mirror_prefix); inputValue('feedURL',update.custom_feed_url);
   renderTopics(); requestAnimationFrame(updateSegThumb);
@@ -143,13 +143,14 @@ function renderSettings() {
 function renderUpdate() {
   const u = state.update;
   if (!u) return;
-  const labels = {source:'开发构建，不检查更新',idle:'等待检查',checking:'正在检查',latest:'已是最新版本',found:'发现新版本',downloading:'下载中',ready:'等待安装',waiting:'等待任务完成',available:'可手动更新',error:'更新失败'};
+  const labels = {source:'开发构建，不检查更新',idle:'等待检查',checking:'正在检查',latest:'已是最新版本',found:'发现新版本',downloading:'下载中',ready:'等待安装',waiting:'等待任务完成',available:'可手动更新',applying:'正在安装',installed:'已安装',error:'更新失败'};
   const status = u.status;
   text('updateVersion',`版本 ${u.current_version || '—'}${u.new_version ? ` → ${u.new_version}` : ''}`);
   const label = Object.hasOwn(labels,status) ? labels[status] : '未知状态';
   text('updateState',`${label}${status === 'downloading' ? ` · ${u.progress ?? 0}%` : ''}${status === 'error' && u.error ? ` · ${u.error}` : ''}`);
   $('updateDownload').hidden = status !== 'found'; $('updateApply').hidden = status !== 'ready';
-  $('updateCheck').disabled = ['checking','downloading'].includes(status);
+  $('updateRelease').hidden = status !== 'available' || !u.url;
+  $('updateCheck').disabled = ['source','checking','downloading','applying'].includes(status);
   const visible = ['found','downloading','ready'].includes(status) && !u.dismissed && !u.hidden;
   $('updatePill').hidden = !visible; $('updateDismiss').hidden = !visible;
   text('updatePill',status === 'downloading' ? `↓ ${u.progress ?? 0}%` : '↑ 更新');

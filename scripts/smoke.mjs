@@ -41,6 +41,7 @@ try{
  let pending;for(let i=0;i<30;i++){pending=await (await request('/api/approvals')).json();if(pending.length)break;await delay(50);}
  assert.equal(pending.length,1);assert.ok(pending[0].target.includes('验收群'));assert.ok(pending[0].content.includes('不发送'));
  const blocked=await request('/api/approvals/'+pending[0].id,'POST',{allow:true});assert.equal(blocked.status,403);
+ const noNative=await request('/api/approvals/'+pending[0].id,'POST',{allow:true},{Origin:base});assert.equal(noNative.status,403);
  const denied=await request('/api/approvals/'+pending[0].id,'POST',{allow:false},{Origin:base});assert.equal(denied.status,200);assert.equal((await rejected).result.isError,true);assert.deepEqual(await (await request('/api/approvals')).json(),[]);console.log('MCP 外发请求需本地确认，拒绝后未发送');
  const next=await freePort();const change=await put('/api/mcp/config','PUT',{bind:'127.0.0.1',port:next});assert.equal(change.rebound,true);base=`http://127.0.0.1:${next}`;const status=await (await get('/api/mcp/status')).json();assert.equal(status.port,next);console.log('实际监听端口切换通过');
  const response=await request('/api/app/quit','POST',{});assert.equal(response.status,200);assert.equal((await response.json()).ok,true);const [code]=await exited;assert.equal(code,0);console.log('应用退出状态 0');

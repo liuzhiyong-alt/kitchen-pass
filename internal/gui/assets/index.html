@@ -12,9 +12,7 @@
   <!-- ==================== 左侧边栏（带真实可展开/收起子菜单） ==================== -->
   <aside class="sidebar" id="sidebar" aria-label="主导航">
     <div class="side-top">
-      <div class="traffic-lights" aria-hidden="true">
-        <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
-      </div>
+      <div class="traffic-lights" aria-hidden="true"></div>
       <button type="button" class="icon" id="sideToggleA" title="收起侧边栏" aria-label="收起侧边栏">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25"/><path d="M6.25 2.75v10.5"/></svg>
       </button>
@@ -88,9 +86,7 @@
   <!-- ==================== 右侧主区 ==================== -->
   <div class="main-col">
     <header class="topbar">
-      <div class="traffic-lights" aria-hidden="true">
-        <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
-      </div>
+      <div class="traffic-lights" aria-hidden="true"></div>
       <button type="button" class="icon top-side-toggle" id="sideToggleB" title="展开侧边栏" aria-label="展开侧边栏">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25"/><path d="M6.25 2.75v10.5"/></svg>
       </button>
@@ -166,7 +162,7 @@
                 <span class="t">执行后端</span>
                 <span class="st green">○ 读取中</span>
               </div>
-              <div class="sub">自动探测 ~/.t3/serverRuntimeState</div>
+              <div class="sub">自动探测 ~/.t3/userdata/server-runtime.json</div>
             </div>
             <div class="end">
               <button type="button" class="field" id="runnerField" aria-haspopup="menu">
@@ -322,7 +318,7 @@
               </div>
             </div>
             <div class="row">
-              <div class="who"><div class="name"><span class="t">T3 Server 端口覆盖</span></div><div class="sub">留空自动探测 ~/.t3/serverRuntimeState</div></div>
+              <div class="who"><div class="name"><span class="t">T3 Server 端口覆盖</span></div><div class="sub">留空自动探测 ~/.t3/userdata/server-runtime.json</div></div>
               <div class="end"><input type="text" class="inp mono" style="width:170px;" id="runnerPort" placeholder="自动探测" aria-label="端口覆盖"></div>
             </div>
           </section>
@@ -384,13 +380,14 @@
               <div class="who"><div class="name"><span class="t">减少动效</span></div></div>
               <div class="end"><button type="button" class="switch" id="swMotion" role="switch" aria-checked="false" aria-label="减少动效"></button></div>
             </div>
+            <div class="row"><div class="who"><div class="name">系统桌面通知</div><div class="sub">提醒新协作与连接异常，不展示消息正文</div></div><button class="switch" id="swNotify" role="switch" aria-label="系统桌面通知" aria-checked="false"></button></div>
             <div class="row"><div class="who"><div class="name">退出前检查活跃话题</div></div><button class="switch" id="swQuit" role="switch" aria-label="退出检查" aria-checked="false"></button></div>
           </section>
         </div>
         <div class="set-panel" data-panel="update">
           <div class="row-head"><span class="label">自动更新</span></div>
           <section class="list">
-            <div class="row"><div class="who"><div class="name" id="updateVersion">版本 —</div><div class="sub" id="updateState">读取中</div></div><button class="pop-btn" id="updateCheck">检查更新</button><button class="pop-btn" id="updateDownload" hidden>下载</button><button class="pop-btn primary" id="updateApply" hidden>安装并重启</button></div>
+            <div class="row"><div class="who"><div class="name" id="updateVersion">版本 —</div><div class="sub" id="updateState">读取中</div></div><button class="pop-btn" id="updateCheck">检查更新</button><button class="pop-btn" id="updateDownload" hidden>下载</button><button class="pop-btn" id="updateRelease" hidden>发布页面 ↗</button><button class="pop-btn primary" id="updateApply" hidden>安装并重启</button></div>
             <div class="row"><div class="who">自动检测</div><button class="switch" id="swCheck" role="switch" aria-label="自动检测" aria-checked="false"></button></div>
             <div class="row"><div class="who">自动下载</div><button class="switch" id="swDownload" role="switch" aria-label="自动下载" aria-checked="false"></button></div>
             <div class="row"><div class="who">安装前需要本机确认<div class="sub">不自动重启</div></div><button class="switch" id="swRestart" role="switch" aria-label="空闲自动重启" aria-checked="false" disabled></button></div>

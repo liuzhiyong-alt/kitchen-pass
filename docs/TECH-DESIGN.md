@@ -1,6 +1,7 @@
 # Kitchen Pass 完整技术设计文档
 
 > **文档状态**：已对齐确认版 UI 原型（[prototype/index.html](../prototype/index.html)）、UI 规范（[UI-ANALYSIS.md](./UI-ANALYSIS.md)）与产品设计（[DESIGN.md](./DESIGN.md)），可直接作为 Phase 1 工程实现蓝本。  
+> **实现状态**：本文件保留原始目标设计。已实现内容、验证证据、T3 强制只读能力限制、外发原生确认和暂未开放的 LAN/自动安装功能，见 [开发验收记录](ACCEPTANCE.md)。
 > **核心定位**：面向小型研发团队（5 人左右）的跨平台轻量桌面托盘应用。**无用户体系、无需登录**，单进程整合「Wails v3 桌面界面 + 飞书长连接监听 + 本地 Streamable HTTP MCP + T3 Code 执行桥接 + 自动检测与原地热更新」，整体工程架构深度参考 **Magpie**。
 
 ---

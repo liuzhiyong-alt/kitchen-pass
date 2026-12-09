@@ -69,6 +69,14 @@ func (a *Approvals) List() []Approval {
 	return out
 }
 
+// Get 返回指定待确认草稿的独立快照。
+func (a *Approvals) Get(id string) (Approval, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	p, ok := a.pending[id]
+	return p.Approval, ok
+}
+
 // Decide 消费唯一待确认请求；重复批准不能重复发送。
 func (a *Approvals) Decide(id string, allow bool) error {
 	a.mu.Lock()

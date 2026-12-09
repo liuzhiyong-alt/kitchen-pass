@@ -15,6 +15,7 @@ const port=await freePort(), debug=await freePort();
 const dir=await mkdtemp(join(tmpdir(),'kp-native-'));const base=`http://127.0.0.1:${port}`;
 const child=spawn(exe,['--offline','--data-dir',dir,'--port',String(port)],{env:{...process.env,KITCHEN_PASS_TEST_DEBUG_PORT:String(debug),KITCHEN_PASS_TEST_WEBVIEW_DIR:join(dir,'webview')},stdio:['ignore','pipe','inherit']});
 const exit=once(child,'exit');let socket;
+const timeout=setTimeout(()=>child.kill(),60000);
 // 只在本次应用真实可见目标出现后才连接调试端点。
 async function until(fn,label){for(let i=0;i<200;i++){try{const value=await fn();if(value)return value;}catch{}if(child.exitCode!==null)break;await delay(100);}throw new Error('等待失败：'+label);}
 try{
@@ -26,11 +27,21 @@ try{
  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});assert.ok(!r.exceptionDetails);return r.result.value;};
  await send('Runtime.enable');await send('Page.enable');
  await until(()=>evaluate('document.querySelector("#topListenTxt")?.textContent.includes("未连接")'),'总览真实离线状态');
+ const second=spawn(exe,['--offline','--data-dir',dir],{stdio:'ignore'});const [secondCode]=await once(second,'exit');assert.equal(secondCode,0);assert.equal(child.exitCode,null);console.log('第二实例唤醒已有窗口并退出');
  const shot=async name=>{if(!evidence)return;await mkdir(evidence,{recursive:true});const {data}=await send('Page.captureScreenshot',{format:'png'});await writeFile(join(evidence,`${name}.png`),Buffer.from(data,'base64'));};
  for(const [i,view] of ['overview','activity','feishu','mcp','settings'].entries()){
   await evaluate(`document.querySelector('.side-item[data-view="${view}"]').click()`);await until(()=>evaluate(`!document.getElementById('view-${view}').hidden`),view);await delay(300);await shot(`${i+1}-${view}`);console.log(`WebView2 ${view} 页面通过`);
  }
  await evaluate('document.querySelector("#themeBtn").click()');await until(()=>evaluate('document.documentElement.dataset.theme==="dark"'),'实际主题保存');const settings=await(await fetch(base+'/api/settings')).json();assert.equal(settings.ui.theme,'dark');await shot('06-dark');
+ // 在离线临时配置中准备测试草稿，使用真实 MCP 发起、真实 UI 拒绝，不连接飞书。
+ const post=async(path,body,method='POST',headers={})=>fetch(base+path,{method,headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+ assert.equal((await post('/api/feishu/credentials',{app_id:'offline_test',app_secret:'test-only',bot_name:'离线测试'},'PUT')).status,200);
+ assert.equal((await post('/api/feishu/team/import',{allowed_groups:[{id:'oc_test',name:'离线验收群',enabled:true}],colleagues:[{id:'member',name:'测试同事',bot_name:'测试AI',bot_open_id:'ou_test'}]})).status,200);
+ let session='';const rpc=async(method,params,id)=>{const r=await post('/mcp',{jsonrpc:'2.0',method,...(params===undefined?{}:{params}),...(id===undefined?{}:{id})},'POST',{Accept:'application/json, text/event-stream',...(session?{'Mcp-Session-Id':session,'MCP-Protocol-Version':'2025-06-18'}:{})});if(method==='initialize')session=r.headers.get('Mcp-Session-Id');return id===undefined?undefined:r.json();};
+ await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'native-smoke',version:'1'}},1);assert.ok(session);await rpc('notifications/initialized');
+ const rejected=rpc('tools/call',{name:'feishu_ask_colleague',arguments:{colleagues:['测试同事'],title:'仅离线验收',question:'此消息不会发送',chat_id:'oc_test'}},2);
+ await evaluate('document.querySelector(\'.side-item[data-view="overview"]\').click()');await until(()=>evaluate('document.getElementById("approvalList").textContent.includes("此消息不会发送")'),'审批卡片实际显示');await shot('07-approval');
+ await evaluate('document.querySelector(\'[data-allow="false"]\').click()');await until(()=>evaluate('document.getElementById("approvalList").hidden'),'审批拒绝');assert.equal((await rejected).result.isError,true);console.log('WebView2 真实审批拒绝通过');
  assert.equal(errors.length,0,JSON.stringify(errors));
  const quit=await fetch(base+'/api/app/quit',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});assert.equal(quit.status,200);const [code]=await Promise.race([exit,delay(10000).then(()=>{throw new Error('退出超时');})]);assert.equal(code,0);console.log('真实 Wails 应用退出状态 0');
-}finally{socket?.close();if(child.exitCode===null){child.kill();await exit;}await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100}).catch(()=>{});}
+}finally{clearTimeout(timeout);socket?.close();if(child.exitCode===null){child.kill();await exit;}await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100}).catch(()=>{});}

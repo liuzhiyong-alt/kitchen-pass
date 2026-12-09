@@ -14,7 +14,6 @@ import (
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/config"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/desktop"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/gui"
-	"github.com/liuzhiyong-alt/kitchen-pass/internal/mcpserver"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/update"
 )
 
@@ -24,7 +23,7 @@ func updateConfig(c config.UpdateConfig) update.Config {
 }
 
 // makeOperations 连接 API、后台服务及实际状态；没有凭证或离线时不伪报成功。
-func makeOperations(ctx context.Context, cancel context.CancelFunc, opts startOptions, cfg *config.Manager, services *app.Services, updates *update.Manager, host *app.HTTPHost, events *gui.Events, engine *bridge.Bridge) gui.Operations {
+func makeOperations(ctx context.Context, cancel context.CancelFunc, opts startOptions, services *app.Services, updates *update.Manager, host *app.HTTPHost, engine *bridge.Bridge) gui.Operations {
 	return gui.Operations{
 		Health: func() gui.Health {
 			h := services.Health()
@@ -65,7 +64,7 @@ func makeOperations(ctx context.Context, cancel context.CancelFunc, opts startOp
 			}
 			return nil
 		},
-		MCPTools: func() any { return mcpserver.Tools() }, UpdateStatus: func() any { return updates.Status() },
+		UpdateStatus: func() any { return updates.Status() },
 		UpdateAction: func(requestCtx context.Context, action string, force bool) error {
 			if opts.offline {
 				return errors.New("离线模式")
@@ -78,8 +77,15 @@ func makeOperations(ctx context.Context, cancel context.CancelFunc, opts startOp
 			case "dismiss":
 				return updates.Dismiss()
 			case "apply":
+				candidate := updates.Status()
+				if candidate.State != "ready" || opts.headless || !desktop.ConfirmAction(requestCtx, "安装更新", fmt.Sprintf("安装版本 %s 并重新启动 Kitchen Pass？", candidate.NewVersion), "安装并重启") {
+					return gui.ErrConfirmationRequired
+				}
+				if current := updates.Status(); current.NewVersion != candidate.NewVersion || current.State != "ready" {
+					return errors.New("待安装版本已变化")
+				}
 				if !force && engine.ActiveCount() > 0 {
-					return errors.New("协作任务进行中，请等待任务完成")
+					return gui.ErrUpdateBusy
 				}
 				return updates.Apply(requestCtx, true, func() error {
 					exe, err := os.Executable()
@@ -97,34 +103,23 @@ func makeOperations(ctx context.Context, cancel context.CancelFunc, opts startOp
 			}
 			return errors.New("未知更新操作")
 		},
-		Quit: func(_ context.Context, force, drain bool) error {
-			if drain && !force {
-				go func() { services.Stop(); _ = engine.WaitIdle(ctx); cancel() }()
-			} else {
-				cancel()
-			}
-			return nil
+		Quit: func(_ context.Context, force, drain bool) (func(), error) {
+			return func() {
+				if drain && !force {
+					go func() { services.Stop(); _ = engine.WaitIdle(ctx); cancel() }()
+				} else {
+					cancel()
+				}
+			}, nil
 		},
 		Show: func() bool { return desktop.Show() }, ResetTurns: engine.ResetTurns, SetPaused: engine.SetPaused,
 	}
 }
 
 // desktopHooks 让托盘与 REST 管理面共用同一份持久配置和生命周期。
-func desktopHooks(ctx context.Context, cancel context.CancelFunc, cfg *config.Manager, api *gui.API, services *app.Services, updates *update.Manager, host *app.HTTPHost) desktop.Hooks {
+func desktopHooks(ctx context.Context, cancel context.CancelFunc, cfg *config.Manager, api *gui.API, host *app.HTTPHost) desktop.Hooks {
 	return desktop.Hooks{PauseOrResume: func() {
-		old := cfg.Snapshot()
-		if err := cfg.Update(func(c *config.Config) error {
-			if c.Mode == config.ModeMCPOnly {
-				c.Mode = config.ModeFull
-				c.Listening = true
-			} else {
-				c.Listening = !c.Listening
-			}
-			return nil
-		}); err == nil {
-			_ = api.Ops.ConfigChanged(ctx, old, cfg.Snapshot())
-			api.Events.Publish("status.changed")
-		}
+		go func() { _ = api.ToggleListening(ctx) }()
 	}, CopyMCP: func() string { return host.URL() + "/mcp" }, CheckUpdate: func() {
 		go func() {
 			checkCtx, stop := context.WithTimeout(ctx, 30*time.Second)
@@ -133,6 +128,7 @@ func desktopHooks(ctx context.Context, cancel context.CancelFunc, cfg *config.Ma
 		}()
 	}, Quit: func() bool {
 		if cfg.Snapshot().UI.CheckBeforeQuit && api.Ops.Health().Active > 0 {
+			api.Events.Publish("app.quit.confirm")
 			return false
 		}
 		cancel()

@@ -6,7 +6,33 @@
 
 ---
 
-## 核心特性
+## 当前开发状态与运行
+
+已实现 Go/Wails 桌面壳、五页正式界面、SQLite、飞书 SDK 接入、四工具 HTTP MCP、协作状态机及更新与构建模块。Windows 原生窗口、离线完整程序和自动测试已通过。详细验证与差异以 [开发验收记录](docs/ACCEPTANCE.md) 为准，以下核心特性与工作原理描述的是设计目标。
+
+**重要限制：** 当前 T3 MCP 不具备可验证的强制只读执行能力，因此不自动执行飞书群消息或跨设备任务。MCP 外发和安装更新需要本机原生确认，未认证局域网访问不开放。真实团队飞书及 macOS 实机联调尚未完成。
+
+开发运行（Go 1.26.10、Node 24.23.0 由 mise 固定）：
+
+```bash
+mise install
+mise exec -- go run .
+```
+
+Windows 离线验收运行：
+
+```bash
+mise exec -- go build -o dist/kitchen-pass-dev.exe .
+mise exec -- node scripts/smoke.mjs dist/kitchen-pass-dev.exe
+```
+
+生成 Windows 正式构建（仅本地，不触发发布）：
+
+```bash
+mise exec -- node build/release.mjs build windows amd64 0.1.0
+```
+
+## 核心特性（设计目标）
 
 - **单进程三合一**：一个轻量原生托盘进程同时承载「可视化配置界面 + 飞书 WebSocket 长连接监听 + 本地 Streamable HTTP MCP 端点（`127.0.0.1:18900/mcp`）」。
 - **T3 Code 一等公民**：自动探测本机 `~/.t3/serverRuntimeState`，复用话题上下文执行**严格只读**查证，并借助 T3 原生 `Linked Environments` 自主跨设备收集信息；同时预留 `AgentRunner` 接口用于后续接入 ACP / CLI。

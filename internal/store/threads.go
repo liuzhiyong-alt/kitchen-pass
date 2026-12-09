@@ -32,6 +32,31 @@ func (s *Store) UpsertThread(ctx context.Context, t ThreadMapping) error {
 	return err
 }
 
+// EnsureThread 创建主动发起的话题映射，不覆盖已经收到事件的同一话题状态。
+func (s *Store) EnsureThread(ctx context.Context, t ThreadMapping) error {
+	if t.FeishuThreadID == "" || t.ChatID == "" || t.RootMessageID == "" {
+		return fmt.Errorf("话题、群和根消息 ID 不能为空")
+	}
+	now := timestamp(0)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO thread_mappings(feishu_thread_id,chat_id,chat_name,root_message_id,topic_title,participants_summary,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(feishu_thread_id) DO NOTHING`, t.FeishuThreadID, t.ChatID, t.ChatName, t.RootMessageID, t.TopicTitle, t.ParticipantsSummary, StatusActive, now, now)
+	if err != nil {
+		return err
+	}
+	current, err := s.GetThread(ctx, t.FeishuThreadID)
+	if err != nil {
+		return err
+	}
+	if current.ChatID != t.ChatID || current.RootMessageID != t.RootMessageID {
+		return fmt.Errorf("已记录话题的位置不一致")
+	}
+	return nil
+}
+
+// TouchThread 更新最近活动时间，不覆盖其他 worker 写入的话题状态。
+func (s *Store) TouchThread(ctx context.Context, id string) error {
+	return updateThread(s.db.ExecContext(ctx, "UPDATE thread_mappings SET updated_at=? WHERE feishu_thread_id=?", timestamp(0), id))
+}
+
 // GetThread 按飞书话题 ID 查找，找不到时返回 ErrNotFound。
 func (s *Store) GetThread(ctx context.Context, id string) (ThreadMapping, error) {
 	return scanThread(s.db.QueryRowContext(ctx, "SELECT "+threadColumns+" FROM thread_mappings WHERE feishu_thread_id=?", id))
