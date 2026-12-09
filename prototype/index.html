@@ -1,0 +1,1799 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>kitchen pass</title>
+<style>
+/* ==========================================================================
+   Kitchen Pass — 像素级对齐 Magpie 源码 (app.css) 的设计变量系统
+   字号基准 13px/1.4 · 列表副文 11.5px · 行高 40px · 圆角 14/12/11/10/7/6px
+   ========================================================================== */
+:root {
+  --bg: #f4f4f6;
+  --card: #ffffff;
+  --card-2: #f9f9fb;
+  --pill: #f1f1f4;
+  --pill-hover: #e9e9ee;
+  --seg-track: #e6e6eb;
+  --seg-thumb: #ffffff;
+  --seg-edge: 0 1px 2px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .08);
+
+  --fg: #1c1c21;
+  --fg-2: #4b4b53;
+  --ctl-fg: #63636b;
+  --muted: #666670; /* 兼顾浅色白底 WCAG AA 4.5:1 可读性 */
+  --faint: #8e8e98;
+
+  --line: #e3e3e8;
+  --line-2: #ececf0;
+
+  --switch-on: #1c1c21;
+  --switch-off: #d5d5dd;
+  --switch-knob: #ffffff;
+
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eeedfd;
+  --accent-fg: #ffffff;
+  --sel: #ecebfb;
+
+  --green: #0f7643;
+  --green-soft: #e4f6ec;
+  --amber: #9a4b06;
+  --amber-soft: #fbf0df;
+  --red: #c02e2e;
+  --red-soft: #fbe9e9;
+
+  --pop-bg: rgba(255, 255, 255, .94);
+  --shadow: 0 16px 44px rgba(20, 22, 30, .16), 0 2px 8px rgba(20, 22, 30, .06), 0 0 0 .5px rgba(20, 22, 30, .1);
+  --modal-shadow: 0 0 0 1px var(--line), 0 24px 60px rgba(0, 0, 0, .32), 0 2px 8px rgba(0, 0, 0, .12);
+
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI Variable Text", "Microsoft YaHei UI", system-ui, sans-serif;
+  --code: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+
+  --ease: cubic-bezier(.25, .1, .25, 1);
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-spring: cubic-bezier(.34, 1.35, .64, 1);
+
+  --side-w: 212px;
+  --top-h: 46px;
+}
+
+:root[data-theme="dark"] {
+  --bg: #1a1a1e;
+  --card: #232327;
+  --card-2: #1f1f23;
+  --pill: #2d2d33;
+  --pill-hover: #36363d;
+  --seg-track: rgba(255, 255, 255, .045);
+  --seg-thumb: rgba(255, 255, 255, .15);
+  --seg-edge: inset 0 .5px 0 rgba(255, 255, 255, .08), 0 1px 2px rgba(0, 0, 0, .3);
+
+  --fg: #ededf1;
+  --fg-2: #b9b9c1;
+  --ctl-fg: #a1a1aa;
+  --muted: #9c9ca6;
+  --faint: #84848e;
+
+  --line: #333339;
+  --line-2: #2c2c32;
+
+  --switch-on: #ededf1;
+  --switch-off: #3e3e46;
+  --switch-knob: #1a1a1e;
+
+  --accent: #a5b4fc;
+  --accent-hover: #c7d2fe;
+  --accent-soft: #2b2c47;
+  --accent-fg: #14142a;
+  --sel: #33345a;
+
+  --green: #6fd99b;
+  --green-soft: #1e3a2b;
+  --amber: #f2b544;
+  --amber-soft: #3f3220;
+  --red: #f28b82;
+  --red-soft: #45272a;
+
+  --pop-bg: rgba(38, 38, 43, .96);
+  --shadow: 0 16px 44px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(255, 255, 255, .1);
+}
+
+:root[data-reduce-motion="1"] *,
+:root[data-reduce-motion="1"] *::before,
+:root[data-reduce-motion="1"] *::after {
+  animation-duration: .001ms !important;
+  transition-duration: .001ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    transition-duration: .001ms !important;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+
+body {
+  font: 400 13px/1.4 var(--font);
+  color: var(--fg);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+:where(code, pre, input, textarea, td, .selectable) { user-select: text; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+code { font: 400 11.5px var(--code); font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; appearance: none; text-align: center; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.num { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+
+/* ==========================================================================
+   1. 壳层：侧边栏（212px · 弹簧高亮块 · 平滑折叠子菜单）+ 极简顶栏 (46px)
+   ========================================================================== */
+.app-shell { display: flex; flex: 1; min-height: 0; position: relative; }
+
+.sidebar {
+  width: var(--side-w);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-right: .5px solid var(--line);
+  transition: width .24s var(--ease-out), opacity .18s var(--ease);
+  overflow: hidden;
+}
+body:not(.side-nav) .sidebar { width: 0; border-right-width: 0; opacity: 0; pointer-events: none; }
+
+.side-top {
+  height: var(--top-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 0 14px;
+}
+
+.traffic-lights { display: inline-flex; align-items: center; gap: 7px; margin-right: 4px; }
+.tl { width: 11px; height: 11px; border-radius: 50%; }
+.tl.r { background: #ff5f57; }
+.tl.y { background: #febc2e; }
+.tl.g { background: #28c840; }
+
+body.side-nav .topbar .traffic-lights,
+body.side-nav .topbar .top-side-toggle,
+body.side-nav .topbar .brand { display: none; }
+
+.brand {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-weight: 600; font-size: 13.5px; letter-spacing: .01em;
+  color: var(--fg); padding: 2px 4px; border-radius: 6px; white-space: nowrap;
+}
+.brand:hover { background: var(--pill); }
+
+.logo-bell { width: 17px; height: 17px; display: inline-flex; align-items: center; justify-content: center; }
+.logo-bell svg { display: block; overflow: visible; }
+.logo-bell .bell-dome { transform-box: view-box; transform-origin: 10px 14px; }
+.logo-bell .bell-pin { transform-box: view-box; transform-origin: 10px 5px; }
+.logo-bell.ring .bell-dome { animation: bell-ring .75s var(--ease-out); }
+.logo-bell.ring .bell-pin { animation: pin-press .75s var(--ease-out); }
+@keyframes bell-ring { 0%,100%{transform:none} 18%{transform:rotate(-7deg)} 36%{transform:rotate(6deg)} 56%{transform:rotate(-3deg)} 74%{transform:rotate(1.5deg)} }
+@keyframes pin-press { 0%,100%{transform:none} 15%{transform:translateY(1.6px)} 32%{transform:none} }
+
+.side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 10px; }
+
+.side-gl {
+  padding: 12px 8px 4px;
+  font-size: 11px; font-weight: 500; letter-spacing: .04em; color: var(--muted);
+}
+.side-gl:first-child { padding-top: 2px; }
+
+.side-item {
+  position: relative;
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; height: 30px; padding: 0 8px; border-radius: 7px;
+  font-size: 13px; color: var(--fg-2); text-align: left; white-space: nowrap;
+  transition: color .16s var(--ease), background .14s var(--ease);
+}
+.side-item:hover:not(.on) { background: var(--pill); color: var(--fg); }
+.side-item.on { background: var(--card); color: var(--fg); box-shadow: var(--seg-edge); font-weight: 500; }
+.side-item svg.nav-ic { width: 15px; height: 15px; flex: none; color: var(--muted); transition: color .16s; }
+.side-item.on svg.nav-ic { color: var(--fg); }
+
+.nav-fold {
+  margin-left: auto; display: inline-flex; color: var(--muted);
+  transition: transform .2s var(--ease-out);
+}
+.side-item[aria-expanded="true"] .nav-fold { transform: rotate(90deg); }
+.side-foot .side-item[aria-expanded="true"] .nav-fold { transform: rotate(-90deg); }
+
+.side-badge {
+  margin-left: auto; font-size: 11px; font-weight: 550; padding: 0 5px; height: 16px; line-height: 16px;
+  border-radius: 999px; background: var(--amber-soft); color: var(--amber); font-variant-numeric: tabular-nums;
+}
+
+/* 可平滑展开/收起的子菜单（Grid 0fr → 1fr 真实高度动画 + Magpie 细竖线） */
+.nav-sub-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows .22s var(--ease-out), opacity .18s var(--ease), visibility 0s .22s;
+}
+.nav-sub-wrap.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition: grid-template-rows .22s var(--ease-out), opacity .18s var(--ease), visibility 0s;
+}
+.nav-sub-inner { overflow: hidden; }
+
+.nav-sub {
+  position: relative;
+  display: flex; flex-direction: column; gap: 1px;
+  margin: 2px 0 6px 16px; padding-left: 8px;
+}
+.nav-sub::before {
+  content: ""; position: absolute; left: 0; top: 3px; bottom: 3px; width: 1px; background: var(--line);
+}
+.nav-sub button {
+  position: relative; display: flex; align-items: center; gap: 6px;
+  height: 26px; padding: 0 9px; border-radius: 6px;
+  font-size: 12.5px; color: var(--ctl-fg); text-align: left; white-space: nowrap;
+  transition: background .14s, color .14s;
+}
+.nav-sub button:hover:not(.cur) { color: var(--fg); }
+.nav-sub button.cur {
+  background: color-mix(in srgb, var(--fg) 6.5%, transparent);
+  color: var(--fg); font-weight: 500;
+}
+.nav-sub button em { margin-left: auto; font-style: normal; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.side-foot {
+  flex: none; padding: 8px 10px 10px; border-top: .5px solid var(--line-2);
+  display: flex; flex-direction: column; gap: 1px;
+}
+.side-gw {
+  display: flex; align-items: center; gap: 8px;
+  height: 26px; margin-top: 2px; padding: 0 9px; border-radius: 6px;
+  font-size: 11.5px; color: var(--muted); text-align: left; white-space: nowrap;
+  transition: background .12s, color .12s;
+}
+.side-gw:hover { background: var(--pill); color: var(--fg-2); }
+.side-gw i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); flex: none; }
+
+/* 顶栏 */
+.main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+  height: var(--top-h); flex: none;
+  display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; position: relative;
+}
+.crumb { display: none; align-items: baseline; gap: 6px; font-size: 13.5px; }
+body.side-nav .crumb { display: flex; }
+.crumb span { color: var(--muted); }
+.crumb i { font-style: normal; color: var(--faint); }
+.crumb b { font-weight: 600; color: var(--fg); }
+
+.seg-nav {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: inline-flex; padding: 2px; border-radius: 8px;
+}
+body.side-nav .seg-nav { display: none; }
+.seg-thumb {
+  position: absolute; top: 2px; left: 2px; height: calc(100% - 4px);
+  border-radius: 6px; background: var(--seg-thumb); box-shadow: var(--seg-edge);
+  pointer-events: none; z-index: 0;
+  transition: transform .24s var(--ease-out), width .24s var(--ease-out);
+}
+.seg-nav button {
+  position: relative; z-index: 1; height: 24px; padding: 0 11px; border-radius: 6px;
+  font-size: 12.5px; color: var(--ctl-fg); white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 4px; transition: color .16s;
+}
+.seg-nav button:hover:not(.on) { color: var(--fg-2); }
+.seg-nav button.on { color: var(--fg); font-weight: 500; }
+
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.icon {
+  width: 26px; height: 26px; border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--muted); transition: background .12s, color .12s, transform .1s;
+}
+.icon:hover, .icon.on { background: var(--pill); color: var(--fg); }
+.icon:active { transform: scale(.93); }
+.icon.spin svg { animation: spin .85s linear infinite; }
+
+.top-listen {
+  height: 24px; padding: 0 8px; border-radius: 999px; margin-right: 4px;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; color: var(--fg-2); transition: background .12s;
+}
+.top-listen:hover { background: var(--pill); color: var(--fg); }
+.top-listen.paused { background: var(--amber-soft); color: var(--amber); font-weight: 500; }
+
+/* ==========================================================================
+   2. 主视图与核心 Magpie 组件：.list / .row / .field / .switch / .segs
+   ========================================================================== */
+.view-wrap { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 14px 18px 14px; }
+.view {
+  max-width: 820px; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 10px;
+  animation: view-in .22s var(--ease-out);
+}
+@keyframes view-in { from { opacity: 0; transform: translateY(5px); } }
+
+.row-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 2px 0;
+}
+.row-head .label { font-size: 11.5px; font-weight: 500; color: var(--muted); }
+
+/* 列表卡片：严格对齐 app.css:854 (.list) 与 :860 (.row) */
+.list { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; flex: none; }
+.row {
+  display: flex; align-items: center; gap: 9px;
+  min-height: 40px; padding: 5px 10px 5px 11px;
+  transition: background .12s;
+}
+.row + .row { border-top: 1px solid var(--line-2); }
+.row.clickable:hover { background: var(--card-2); }
+.row.flash { animation: flash 1.15s ease-out; }
+@keyframes flash { 0%, 35% { box-shadow: inset 0 0 0 1px var(--green); background: var(--green-soft); } 100% {} }
+
+.row .ic-box {
+  width: 22px; height: 22px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--fg-2); background: var(--pill); flex: none;
+}
+.row .who { min-width: 0; flex: 1 1 auto; }
+.row .name {
+  font-size: 13px; font-weight: 500; letter-spacing: -.005em; color: var(--fg);
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+}
+.row .name > .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .sub {
+  font-size: 11.5px; color: var(--muted); margin-top: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.row .end { display: flex; align-items: center; gap: 7px; flex: none; }
+
+/* Magpie 标志性弹出选择器 .field (app.css:1127) */
+.field {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 25px; padding: 0 6px 0 8px; border-radius: 6px;
+  background: var(--pill); font-size: 12px; color: var(--fg);
+  transition: background .12s, box-shadow .12s;
+  white-space: nowrap;
+}
+.field:hover, .field.open { background: var(--pill-hover); }
+.field.open { box-shadow: inset 0 0 0 1px var(--accent); }
+.field .v { font-weight: 500; font-variant-numeric: tabular-nums; }
+.field .chev { color: var(--faint); display: inline-flex; transition: transform .16s var(--ease-out); }
+.field.open .chev { color: var(--fg-2); transform: rotate(180deg); }
+
+/* 文本按钮 & 白底细边按钮 */
+.text-btn {
+  font-size: 12px; color: var(--ctl-fg); padding: 3px 7px; border-radius: 6px;
+  transition: background .12s, color .12s; white-space: nowrap;
+}
+.text-btn:hover { background: var(--pill); color: var(--fg); }
+
+.pop-btn {
+  height: 25px; padding: 0 9px; border-radius: 7px;
+  font-size: 12px; font-weight: 500; color: var(--fg);
+  background: var(--card); border: 1px solid var(--line);
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  transition: background .12s, transform .1s;
+}
+.pop-btn:hover { background: var(--card-2); }
+.pop-btn:active { transform: scale(.97); }
+.pop-btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+.pop-btn.primary:hover { background: var(--accent-hover); }
+.pop-btn.danger { background: var(--red-soft); color: var(--red); border-color: transparent; }
+
+/* 墨黑 / 亮白 Toggle 开关 */
+.switch {
+  position: relative; width: 32px; height: 18px; border-radius: 999px;
+  background: var(--switch-off); flex: none; transition: background .16s var(--ease);
+}
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--switch-knob); box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+  transition: transform .2s var(--ease-spring);
+}
+.switch[aria-checked="true"] { background: var(--switch-on); }
+.switch[aria-checked="true"]::after { transform: translateX(14px); }
+
+/* 分段控件（对齐真机 Magpie） */
+.segs {
+  display: inline-flex; padding: 2px; border-radius: 8px;
+  background: var(--seg-track); gap: 1px;
+}
+.segs button {
+  height: 22px; padding: 0 9px; border-radius: 6px; font-size: 12px;
+  color: var(--ctl-fg); white-space: nowrap; transition: color .14s, background .14s;
+}
+.segs button:hover:not(.on):not(:disabled) { color: var(--fg); }
+.segs button.on { background: var(--seg-thumb); color: var(--fg); font-weight: 500; box-shadow: var(--seg-edge); }
+
+/* 极简状态文字 & 异常轻徽章 */
+.st { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.st.green { color: var(--green); }
+.st.amber { color: var(--amber); }
+.st.accent { color: var(--accent); }
+.st.muted { color: var(--muted); }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  height: 18px; padding: 0 6px; border-radius: 5px;
+  font-size: 11px; font-weight: 500; background: var(--pill); color: var(--fg-2); white-space: nowrap;
+}
+.badge.amber { background: var(--amber-soft); color: var(--amber); }
+.badge.accent { background: var(--accent-soft); color: var(--accent); }
+.badge.green { background: var(--green-soft); color: var(--green); }
+
+/* ==========================================================================
+   3. 数据表格组件（1:1 对齐 app.css:1205 .qt-wrap + .qt）
+   ========================================================================== */
+.qt-wrap {
+  overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+}
+.qt {
+  width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px;
+}
+.qt th, .qt td {
+  padding: 7px 10px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line-2);
+}
+.qt thead th { border-bottom-color: var(--line); }
+.qt tbody tr:last-child td { border-bottom: 0; }
+.qt tbody tr { transition: background .1s; }
+.qt tbody tr:hover { background: var(--card-2); }
+.qt th {
+  padding-block: 5px; font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap;
+}
+.qt-sort {
+  display: inline-flex; align-items: center; gap: 3px; font: inherit; color: inherit;
+}
+.qt-sort:hover, .qt-sort.on { color: var(--fg); }
+
+/* ==========================================================================
+   4. 毛玻璃弹出菜单 .pop（1:1 对齐 app.css:2850，从按钮中点生长与缩回）
+   ========================================================================== */
+.pop {
+  position: fixed; z-index: 40;
+  width: 248px; max-height: 320px;
+  display: flex; flex-direction: column;
+  background: var(--pop-bg);
+  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+  border-radius: 11px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  transform-origin: var(--ox, 50%) top;
+  animation: pop-fade .14s ease-out, pop-in .24s var(--ease-out);
+}
+@keyframes pop-fade { from { opacity: 0; } }
+@keyframes pop-in { from { transform: translateY(-6px) scale(.94); } }
+.pop.leaving { pointer-events: none; animation: pop-out .15s var(--ease-out) forwards; }
+@keyframes pop-out { to { opacity: 0; transform: translateY(-4px) scale(.96); } }
+
+.pop .search {
+  display: flex; align-items: center; gap: 7px; padding: 0 10px;
+  border-bottom: 1px solid var(--line-2); color: var(--muted);
+}
+.pop .search input {
+  flex: 1; background: none; border: 0; outline: none; height: 34px; font-size: 12.5px; color: var(--fg);
+}
+.pop ul { list-style: none; overflow-y: auto; padding: 5px; }
+.pop li {
+  display: flex; align-items: center; gap: 8px;
+  height: 30px; padding: 0 8px; border-radius: 7px;
+  font-size: 12.5px; color: var(--fg); cursor: pointer;
+  transition: background .1s;
+}
+.pop li:hover { background: var(--pill); }
+.pop li.cur { background: var(--sel); font-weight: 500; }
+.pop li .sub-r { margin-left: auto; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pop li .ck { width: 13px; color: var(--accent); flex: none; font-size: 12px; }
+
+/* ==========================================================================
+   5. 模态配置弹窗 .modal + 紧凑网格表单 .editor (app.css:4249 & :5377)
+   ========================================================================== */
+.modal {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; align-items: center; justify-content: center; padding: 28px 20px;
+  background: rgba(0, 0, 0, .28);
+  -webkit-backdrop-filter: blur(8px) saturate(1.1); backdrop-filter: blur(8px) saturate(1.1);
+  animation: pop-fade .16s ease-out;
+}
+.modal.leaving { pointer-events: none; animation: modal-fade-out .15s ease-out forwards; }
+@keyframes modal-fade-out { to { opacity: 0; } }
+
+.dialog {
+  width: min(540px, 100%); max-height: 100%;
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 14px; background: var(--card);
+  box-shadow: var(--modal-shadow);
+  animation: dlg-in .22s var(--ease-out);
+}
+@keyframes dlg-in { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+.modal.leaving .dialog { animation: dlg-out .15s var(--ease-out) forwards; }
+@keyframes dlg-out { to { opacity: 0; transform: translateY(5px) scale(.97); } }
+
+.dialog .ehead, .dialog .bar {
+  flex: none; min-height: 48px; padding: 0 18px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.dialog .ehead { border-bottom: 1px solid var(--line-2); font-size: 13.5px; font-weight: 600; }
+.dialog .bar { border-top: 1px solid var(--line-2); }
+
+/* Magpie 灵魂紧凑表单网格：左标签 fit-content(120px)，右控件 1fr */
+.editor-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  padding: 14px 18px;
+  display: grid; grid-template-columns: fit-content(120px) minmax(0, 1fr);
+  gap: 10px 14px; align-items: start;
+}
+.editor-body label { font-size: 12px; color: var(--fg-2); white-space: nowrap; padding-top: 5px; }
+.editor-body .full { grid-column: 1 / -1; }
+.editor-body .hint { font-size: 11.5px; color: var(--muted); line-height: 1.45; margin-top: 3px; }
+
+.inp {
+  width: 100%; height: 28px; padding: 0 9px;
+  border-radius: 7px; border: 1px solid var(--line); background: var(--card);
+  color: var(--fg); font-size: 12.5px; transition: border-color .12s;
+}
+.inp:focus { border-color: var(--accent); outline: none; }
+.inp.mono { font-family: var(--code); font-size: 11.5px; }
+textarea.inp { height: auto; min-height: 76px; padding: 7px 9px; line-height: 1.5; resize: vertical; }
+
+/* 行内折叠展开（话题对话） */
+.chev-row { width: 13px; height: 13px; color: var(--faint); flex: none; transition: transform .18s var(--ease-out); }
+.topic-group.open .chev-row { transform: rotate(90deg); color: var(--fg-2); }
+.topic-expand {
+  border-top: 1px solid var(--line-2); background: var(--card-2);
+  padding: 9px 12px 11px 33px; display: flex; flex-direction: column; gap: 7px;
+  animation: pop-fade .16s ease-out;
+}
+.msg {
+  padding: 6px 9px; border-radius: 8px; background: var(--card);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.msg.self-ai { box-shadow: inset 2.5px 0 0 var(--accent); }
+.msg.peer-ai { box-shadow: inset 2.5px 0 0 var(--line); }
+.msg.human { box-shadow: inset 2.5px 0 0 var(--green); }
+.msg.guard { background: var(--amber-soft); box-shadow: inset 2.5px 0 0 var(--amber); }
+.msg-h { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; }
+.msg-b { font-size: 12px; color: var(--fg-2); line-height: 1.48; }
+
+.turn-m { display: inline-flex; align-items: center; gap: 5px; font: 500 11.5px var(--code); color: var(--muted); }
+.turn-m .bars { display: inline-flex; gap: 2px; }
+.turn-m .bars i { width: 5px; height: 8px; border-radius: 1.5px; background: var(--line); }
+.turn-m .bars i.f { background: var(--accent); }
+.turn-m .bars i.w { background: var(--amber); }
+
+/* 工具条 & Toast & 托盘面板 */
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.search-sm {
+  height: 26px; width: 190px; padding: 0 9px; border-radius: 7px;
+  border: 1px solid var(--line); background: var(--card); font-size: 12px; color: var(--fg);
+}
+.search-sm:focus { border-color: var(--accent); outline: none; }
+
+.tray-pop {
+  position: fixed; top: 48px; right: 12px; width: 312px; z-index: 45;
+  background: var(--pop-bg); -webkit-backdrop-filter: saturate(1.6) blur(22px); backdrop-filter: saturate(1.6) blur(22px);
+  border-radius: 12px; box-shadow: var(--shadow); padding: 9px;
+  display: flex; flex-direction: column; gap: 7px;
+  transform-origin: top right; animation: pop-fade .14s ease-out, pop-in .22s var(--ease-out);
+}
+.toast {
+  position: fixed; right: 16px; bottom: 14px; z-index: 90;
+  background: var(--fg); color: var(--bg); font-size: 12px; font-weight: 500;
+  padding: 5px 12px; border-radius: 999px; box-shadow: var(--shadow);
+  opacity: 0; transform: translateY(6px); pointer-events: none;
+  transition: opacity .16s, transform .16s var(--ease-out);
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body class="side-nav">
+<div class="app-shell">
+  <!-- ==================== 左侧边栏（带真实可展开/收起子菜单） ==================== -->
+  <aside class="sidebar" id="sidebar" aria-label="主导航">
+    <div class="side-top">
+      <div class="traffic-lights" aria-hidden="true">
+        <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
+      </div>
+      <button type="button" class="icon" id="sideToggleA" title="收起侧边栏" aria-label="收起侧边栏">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25"/><path d="M6.25 2.75v10.5"/></svg>
+      </button>
+      <button type="button" class="brand" id="sideBrand">
+        <span class="logo-bell" id="sideBell">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><g class="bell-pin"><path d="M8 4h4M10 4v2"/></g><g class="bell-dome"><path d="M4 14a6 6 0 0 1 12 0"/></g><path d="M2.5 14.5h15M4 16.5h12"/></svg>
+        </span>
+        <span>kitchen pass</span>
+      </button>
+    </div>
+
+    <div class="side-scroll">
+      <div class="side-gl">使用</div>
+      <button type="button" class="side-item on" data-view="overview">
+        <svg class="nav-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4-4 4M10 14h6"/></svg>
+        <span>总览</span>
+      </button>
+
+      <!-- 可展开/收起的话题子菜单（对齐真机 Magpie 侧栏树） -->
+      <button type="button" class="side-item" data-view="activity" id="sideActivityBtn" aria-expanded="true">
+        <svg class="nav-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5h12v8H9l-4 3v-3H4z"/></svg>
+        <span>话题</span>
+        <span class="side-badge" id="sideEscBadge">1</span>
+        <span class="nav-fold" aria-hidden="true"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></span>
+      </button>
+      <div class="nav-sub-wrap open" id="activitySubWrap">
+        <div class="nav-sub-inner">
+          <div class="nav-sub" id="activitySubNav">
+            <button type="button" class="cur" data-sub-filter="all"><span>全部话题</span><em>4</em></button>
+            <button type="button" data-sub-filter="escalated"><span>待拍板</span><em id="subEscCount">1</em></button>
+            <button type="button" data-sub-filter="active"><span>查证中</span><em>1</em></button>
+            <button type="button" data-sub-filter="done"><span>已收敛</span><em>2</em></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="side-gl">连接</div>
+      <button type="button" class="side-item" data-view="feishu">
+        <svg class="nav-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="7" r="2.5"/><path d="M3.5 15.5a4 4 0 0 1 8 0"/><circle cx="14" cy="8" r="2"/><path d="M13.5 15.5a3.3 3.3 0 0 1 3.3-3"/></svg>
+        <span>飞书与团队</span>
+      </button>
+      <button type="button" class="side-item" data-view="mcp">
+        <svg class="nav-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="5" rx="1.5"/><rect x="3" y="11" width="14" height="5" rx="1.5"/><path d="M6 6.5h.01M6 13.5h.01"/></svg>
+        <span>MCP 服务</span>
+      </button>
+    </div>
+
+    <!-- 底部设置（平滑向上展开/关闭子菜单）+ 本地 MCP 绿点 -->
+    <div class="side-foot">
+      <div class="nav-sub-wrap" id="settingsSubWrap">
+        <div class="nav-sub-inner">
+          <div class="nav-sub" id="settingsSubNav">
+            <button type="button" class="cur" data-set-tab="runner">执行后端</button>
+            <button type="button" data-set-tab="guard">防失控护栏</button>
+            <button type="button" data-set-tab="general">外观与托盘</button>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="side-item" data-view="settings" id="sideSettingsBtn" aria-expanded="false">
+        <svg class="nav-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.6"/><path d="M10 3v2M10 15v2M3 10h2M15 10h2M5.1 5.1l1.4 1.4M13.5 13.5l1.4 1.4M14.9 5.1l-1.4 1.4M6.5 13.5l-1.4 1.4"/></svg>
+        <span>设置</span>
+        <span class="nav-fold" aria-hidden="true"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></span>
+      </button>
+      <button type="button" class="side-gw" id="sideMcpBtn" title="查看本地 HTTP MCP 服务">
+        <i></i><span class="num">MCP 127.0.0.1:18900</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ==================== 右侧主区 ==================== -->
+  <div class="main-col">
+    <header class="topbar">
+      <div class="traffic-lights" aria-hidden="true">
+        <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
+      </div>
+      <button type="button" class="icon top-side-toggle" id="sideToggleB" title="展开侧边栏" aria-label="展开侧边栏">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25"/><path d="M6.25 2.75v10.5"/></svg>
+      </button>
+      <button type="button" class="brand" id="topBrand">
+        <span class="logo-bell" id="topBell">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><g class="bell-pin"><path d="M8 4h4M10 4v2"/></g><g class="bell-dome"><path d="M4 14a6 6 0 0 1 12 0"/></g><path d="M2.5 14.5h15M4 16.5h12"/></svg>
+        </span>
+        <span>kitchen pass</span>
+      </button>
+
+      <div class="crumb" id="crumb">
+        <span id="crumbGroup">使用</span><i>/</i><b id="crumbTitle">总览</b>
+      </div>
+
+      <nav class="seg-nav" id="segNav" aria-label="主导航">
+        <div class="seg-thumb" id="segThumb" aria-hidden="true"></div>
+        <button type="button" class="on" data-view="overview">总览</button>
+        <button type="button" data-view="activity">话题</button>
+        <button type="button" data-view="feishu">飞书与团队</button>
+        <button type="button" data-view="mcp">MCP</button>
+        <button type="button" data-view="settings">设置</button>
+      </nav>
+
+      <div class="top-actions">
+        <button type="button" class="top-listen" id="topListenBtn" title="点击暂停或恢复飞书监听">
+          <span id="topListenDot" style="color:var(--green);">●</span>
+          <span id="topListenTxt">监听中</span>
+        </button>
+        <button type="button" class="icon" id="refreshBtn" title="重新探测服务状态" aria-label="刷新">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3"/></svg>
+        </button>
+        <button type="button" class="icon" id="trayBtn" title="托盘快捷面板" aria-label="托盘面板">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6h12"/></svg>
+        </button>
+        <button type="button" class="icon" id="themeBtn" title="切换浅色 / 深色" aria-label="切换主题">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 9.8A5.5 5.5 0 0 1 6.2 2.8a5.5 5.5 0 1 0 7 7z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="view-wrap">
+      <!-- ==================== 1. 总览（极简紧凑，配 Magpie .field 弹出选择器） ==================== -->
+      <main class="view" id="view-overview">
+        <section class="list" id="serviceList">
+          <div class="row" id="rowFeishu">
+            <span class="ic-box">
+              <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5c2.2-3.4 5.1-4.8 7-4.8s4.8 1.4 7 4.8c-2.2 3.4-5.1 4.8-7 4.8s-4.8-1.4-7-4.8z"/><circle cx="10" cy="10.5" r="2"/></svg>
+            </span>
+            <div class="who">
+              <div class="name">
+                <span class="t">飞书长连接</span>
+                <span class="st green" id="feishuSt">● 已连接 · 28ms</span>
+              </div>
+              <div class="sub" id="feishuSub">刘志勇-AI · 研发 AI 协作群（5 人） · 4 层过滤已启用</div>
+            </div>
+            <div class="end">
+              <button type="button" class="field" id="modeField" aria-haspopup="menu">
+                <span class="v" id="modeFieldVal">完整模式</span>
+                <span class="chev"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>
+              </button>
+              <button type="button" class="switch" id="feishuSwitch" role="switch" aria-checked="true" aria-label="飞书监听"></button>
+            </div>
+          </div>
+
+          <div class="row" id="rowT3">
+            <span class="ic-box">
+              <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5 8 10l-3.5 3.5M10.5 13.5h5"/></svg>
+            </span>
+            <div class="who">
+              <div class="name">
+                <span class="t">执行后端</span>
+                <span class="st green">● 就绪 · 127.0.0.1:41832</span>
+              </div>
+              <div class="sub">自动探测 ~/.t3/serverRuntimeState · 2 台在线设备（Win-主控 / MacBook）</div>
+            </div>
+            <div class="end">
+              <button type="button" class="field" id="runnerField" aria-haspopup="menu">
+                <span class="v" id="runnerFieldVal">T3 Code</span>
+                <span class="chev"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>
+              </button>
+              <button type="button" class="text-btn" id="openFeishuModalFromOv">配置 ›</button>
+            </div>
+          </div>
+
+          <div class="row" id="rowMcp">
+            <span class="ic-box">
+              <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="13" height="5" rx="1.5"/><rect x="3.5" y="11" width="13" height="5" rx="1.5"/><path d="M6.5 6.5h.01M6.5 13.5h.01"/></svg>
+            </span>
+            <div class="who">
+              <div class="name">
+                <span class="t">本地 HTTP MCP</span>
+                <code style="color:var(--fg-2);">127.0.0.1:18900/mcp</code>
+              </div>
+              <div class="sub">4 个协作工具 · 今日 14 个话题 · 平均首响 11.4 秒 · 拦截噪声 68 条</div>
+            </div>
+            <div class="end">
+              <button type="button" class="text-btn" id="copyMcpQuickBtn">复制地址</button>
+              <button type="button" class="text-btn" data-jump="mcp">详情 ›</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="row-head">
+          <span class="label">最近协作话题</span>
+          <button type="button" class="text-btn" data-jump="activity">全部 4 条 ›</button>
+        </div>
+        <section class="list" id="overviewTopics"></section>
+      </main>
+
+      <!-- ==================== 2. 话题（支持 Magpie 列表 / 表格 一键切换 + 排序） ==================== -->
+      <main class="view" id="view-activity" hidden>
+        <div class="toolbar">
+          <button type="button" class="field" id="groupFilterField" aria-haspopup="menu">
+            <span class="v" id="groupFilterVal">全部群组</span>
+            <span class="chev"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>
+          </button>
+          <input type="search" class="search-sm" id="topicSearch" placeholder="搜索话题、同事或 Thread ID" aria-label="搜索话题">
+          <div style="margin-left:auto;display:flex;align-items:center;gap:6px;">
+            <div class="segs" id="topicViewSeg">
+              <button type="button" class="on" data-tmode="list">列表</button>
+              <button type="button" data-tmode="table">表格</button>
+            </div>
+          </div>
+        </div>
+
+        <section class="list" id="activityListWrap"></section>
+        <div class="qt-wrap" id="activityTableWrap" hidden></div>
+      </main>
+
+      <!-- ==================== 3. 飞书与团队（带模态配置表单弹窗 + 表格视图） ==================== -->
+      <main class="view" id="view-feishu" hidden>
+        <div class="row-head">
+          <span class="label">飞书自建应用</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="text-btn" id="testFeishuBtn">测试连接</button>
+            <button type="button" class="pop-btn" id="editFeishuBtn">编辑凭证…</button>
+          </div>
+        </div>
+        <section class="list">
+          <div class="row" id="feishuAppRow">
+            <div class="who">
+              <div class="name">
+                <span class="t" id="dispBotName">刘志勇-AI</span>
+                <span class="st green">● 已验证</span>
+                <span class="badge">企业自建应用</span>
+              </div>
+              <div class="sub">App ID: <code id="dispAppId">cli_a7f39c2b8e14000c</code> · bot_open_id: <code>ou_8a12f9c03d4e</code> · 个人云文档授权：<span id="dispOauth">未开启</span></div>
+            </div>
+            <div class="end">
+              <button type="button" class="text-btn" id="oauthToggleBtn">扫码授权文档</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="row-head">
+          <span class="label">协作群白名单</span>
+          <span class="label">仅开启群内 @我 触发</span>
+        </div>
+        <section class="list" id="groupList"></section>
+
+        <div class="row-head">
+          <span class="label">团队通讯录（5 人）</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <div class="segs" id="teamViewSeg">
+              <button type="button" class="on" data-mmode="table">表格</button>
+              <button type="button" data-mmode="list">列表</button>
+            </div>
+            <button type="button" class="pop-btn" id="addMemberBtn">＋ 添加成员</button>
+            <button type="button" class="text-btn" id="exportTeamBtn">导出脱敏 JSON</button>
+          </div>
+        </div>
+        <div class="qt-wrap" id="teamTableWrap"></div>
+        <section class="list" id="teamListWrap" hidden></section>
+      </main>
+
+      <!-- ==================== 4. MCP 服务（1:1 对齐真机 Magpie 网关页） ==================== -->
+      <main class="view" id="view-mcp" hidden>
+        <section class="list">
+          <div class="row">
+            <span class="ic-box">
+              <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="13" height="5" rx="1.5"/><rect x="3.5" y="11" width="13" height="5" rx="1.5"/><path d="M6.5 6.5h.01M6.5 13.5h.01"/></svg>
+            </span>
+            <div class="who">
+              <div class="name"><span class="t">本地 Streamable HTTP MCP</span><span class="st green">运行中</span></div>
+              <div class="sub">4 个协作工具 · 3 个本地 T3 Code 会话共享连接</div>
+            </div>
+            <div class="end">
+              <button type="button" class="pop-btn" id="copyMcpJsonBtn">复制配置 JSON</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="who"><div class="name"><span class="t">监听范围</span></div></div>
+            <div class="end">
+              <div class="segs" id="mcpBindSeg">
+                <button type="button" class="on" data-bind="local">本机</button>
+                <button type="button" data-bind="lan">局域网</button>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <span style="font-size:11.5px;color:var(--muted);">端点</span>
+            <button type="button" class="text-btn" id="copyMcpUrlBtn" style="font-family:var(--code);color:var(--fg);">http://127.0.0.1:18900/mcp ⧉</button>
+          </div>
+        </section>
+
+        <div class="row-head"><span class="label">最近调用</span></div>
+        <section class="list">
+          <div class="row" style="min-height:34px;">
+            <code style="color:var(--muted);">18:45:12</code>
+            <span style="color:var(--fg-2);font-size:12px;">t3-code</span>
+            <code style="flex:1;">feishu_ask_colleague · 李四-AI</code>
+            <code style="color:var(--green);">200 · 0.4 秒</code>
+          </div>
+          <div class="row" style="min-height:34px;">
+            <code style="color:var(--muted);">18:34:05</code>
+            <span style="color:var(--fg-2);font-size:12px;">t3-code</span>
+            <code style="flex:1;">feishu_read_thread · omt_9f21a</code>
+            <code style="color:var(--green);">200 · 0.2 秒</code>
+          </div>
+          <div class="row" style="min-height:34px;">
+            <code style="color:var(--muted);">18:18:41</code>
+            <span style="color:var(--fg-2);font-size:12px;">t3-code</span>
+            <code style="flex:1;">feishu_read_thread · omt_7a12c</code>
+            <code style="color:var(--green);">200 · 0.3 秒</code>
+          </div>
+        </section>
+      </main>
+
+      <!-- ==================== 5. 设置（对齐真机 Magpie 紧凑偏好行） ==================== -->
+      <main class="view" id="view-settings" hidden>
+        <div class="set-panel" data-panel="runner">
+          <div class="row-head" style="margin-bottom:6px;"><span class="label">执行后端</span></div>
+          <section class="list">
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">默认执行引擎</span></div><div class="sub">直连本机 T3 Code 本地 MCP</div></div>
+              <div class="end">
+                <div class="segs">
+                  <button type="button" class="on">T3 Code</button>
+                  <button type="button" disabled style="opacity:.5;cursor:not-allowed;">ACP</button>
+                  <button type="button" disabled style="opacity:.5;cursor:not-allowed;">CLI</button>
+                </div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">T3 Server 端口覆盖</span></div><div class="sub">留空自动探测 ~/.t3/serverRuntimeState</div></div>
+              <div class="end"><input type="text" class="inp mono" style="width:170px;" placeholder="自动 (41832)" aria-label="端口覆盖"></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="set-panel" data-panel="guard">
+          <div class="row-head" style="margin-bottom:6px;"><span class="label">防失控护栏</span></div>
+          <section class="list">
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">最大连续 Bot 自动轮次</span></div><div class="sub">达到上限暂停并 @双方人类 拍板；人类插话即重置</div></div>
+              <div class="end">
+                <div class="segs" id="maxTurnsSeg">
+                  <button type="button" data-turns="2">2 轮</button>
+                  <button type="button" class="on" data-turns="4">4 轮</button>
+                  <button type="button" data-turns="6">6 轮</button>
+                </div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">单次查证超时</span></div></div>
+              <div class="end">
+                <div class="segs" id="timeoutSeg">
+                  <button type="button" data-m="3">3 分钟</button>
+                  <button type="button" class="on" data-m="5">5 分钟</button>
+                  <button type="button" data-m="10">10 分钟</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="set-panel" data-panel="general">
+          <div class="row-head" style="margin-bottom:6px;"><span class="label">外观与托盘</span></div>
+          <section class="list">
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">外观</span></div></div>
+              <div class="end">
+                <div class="segs" id="themeSeg">
+                  <button type="button" class="on" data-th="light">浅色</button>
+                  <button type="button" data-th="dark">深色</button>
+                </div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">导航布局</span></div></div>
+              <div class="end">
+                <div class="segs" id="navSeg">
+                  <button type="button" class="on" data-nav="side">左侧边栏</button>
+                  <button type="button" data-nav="top">顶栏居中</button>
+                </div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">开机自启</span></div></div>
+              <div class="end"><button type="button" class="switch" id="swAuto" role="switch" aria-checked="true" aria-label="开机自启"></button></div>
+            </div>
+            <div class="row">
+              <div class="who"><div class="name"><span class="t">减少动效</span></div></div>
+              <div class="end"><button type="button" class="switch" id="swMotion" role="switch" aria-checked="false" aria-label="减少动效"></button></div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 复用式毛玻璃弹出菜单 .pop ==================== -->
+<div class="pop" id="popover" hidden role="menu">
+  <div class="search" id="popSearchWrap" hidden>
+    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+    <input type="text" id="popSearchInput" placeholder="筛选选项…">
+  </div>
+  <ul id="popList"></ul>
+</div>
+
+<!-- ==================== 托盘快捷面板 ==================== -->
+<div class="tray-pop" id="trayPop" hidden role="dialog" aria-label="托盘快捷面板">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:1px 3px;">
+    <span style="display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px;">
+      <span id="trayDot" style="color:var(--green);">●</span> kitchen pass
+    </span>
+    <button type="button" class="text-btn" id="trayClose">收起</button>
+  </div>
+  <div class="list">
+    <div class="row" style="min-height:36px;">
+      <div class="who"><div class="name" style="font-size:12.5px;">飞书监听</div><div class="sub" id="traySub">已连接 · 今日 14 个话题</div></div>
+      <button type="button" class="switch" id="traySwitch" role="switch" aria-checked="true" aria-label="托盘监听"></button>
+    </div>
+    <div class="row" style="min-height:36px;">
+      <div class="who"><div class="name" style="font-size:12.5px;">本地 MCP</div><div class="sub num">127.0.0.1:18900/mcp</div></div>
+      <button type="button" class="text-btn" id="trayCopy">复制</button>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:0 2px;">
+    <span style="font-size:11px;color:var(--muted);">v0.1.0 · 关窗驻留托盘</span>
+    <button type="button" class="pop-btn danger" id="trayQuit">退出</button>
+  </div>
+</div>
+
+<!-- ==================== 模态配置弹窗：编辑飞书凭证（Magpie .editor 网格表单） ==================== -->
+<div class="modal" id="feishuModal" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="fmTitle">
+    <div class="ehead">
+      <span id="fmTitle">编辑飞书自建应用凭证</span>
+      <button type="button" class="icon" data-close-modal="feishuModal" aria-label="关闭">✕</button>
+    </div>
+    <div class="editor-body">
+      <label for="fmAppId">App ID</label>
+      <div><input class="inp mono" id="fmAppId" value="cli_a7f39c2b8e14000c"></div>
+
+      <label for="fmSecret">App Secret</label>
+      <div>
+        <input class="inp mono" id="fmSecret" type="password" value="kp_secret_demo_9f82a1c4">
+        <div class="hint">仅保存于本机 secrets.json（0600 权限），导出团队配置时自动剥离。</div>
+      </div>
+
+      <label for="fmBotName">机器人名称</label>
+      <div><input class="inp" id="fmBotName" value="刘志勇-AI"></div>
+
+      <label for="fmPrompt">只读协作指令</label>
+      <div>
+        <textarea class="inp mono" id="fmPrompt">严格只读查证，禁止修改任何文件；本机资料不足时通过 Linked Environments 跨设备只读收集。</textarea>
+      </div>
+    </div>
+    <div class="bar">
+      <button type="button" class="text-btn" id="fmTestBtn">测试连通性</button>
+      <div style="display:flex;gap:7px;">
+        <button type="button" class="pop-btn" data-close-modal="feishuModal">取消</button>
+        <button type="button" class="pop-btn primary" id="fmSaveBtn">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 模态弹窗：添加/编辑团队成员 ==================== -->
+<div class="modal" id="memberModal" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="mmTitle">
+    <div class="ehead">
+      <span id="mmTitle">添加团队成员</span>
+      <button type="button" class="icon" data-close-modal="memberModal" aria-label="关闭">✕</button>
+    </div>
+    <div class="editor-body">
+      <label for="mmName">同事姓名</label>
+      <div><input class="inp" id="mmName" placeholder="例如：陈七"></div>
+
+      <label for="mmAlias">别名 / 职责</label>
+      <div><input class="inp" id="mmAlias" placeholder="例如：chenqi / 后端"></div>
+
+      <label for="mmBot">对应机器人名</label>
+      <div><input class="inp" id="mmBot" placeholder="例如：陈七-AI"></div>
+
+      <label for="mmBotId">bot_open_id</label>
+      <div><input class="inp mono" id="mmBotId" placeholder="ou_xxxxxxxxxxxxxxxx"></div>
+
+      <label for="mmDev">主控设备</label>
+      <div><input class="inp" id="mmDev" placeholder="例如：MacBook Pro"></div>
+    </div>
+    <div class="bar">
+      <span style="font-size:11.5px;color:var(--muted);">也可在协作群中一键同步</span>
+      <div style="display:flex;gap:7px;">
+        <button type="button" class="pop-btn" data-close-modal="memberModal">取消</button>
+        <button type="button" class="pop-btn primary" id="mmSaveBtn">保存成员</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 模态弹窗：优雅退出确认 ==================== -->
+<div class="modal" id="quitModal" hidden>
+  <div class="dialog" style="width:min(420px,100%);" role="dialog" aria-modal="true" aria-labelledby="qmTitle">
+    <div class="ehead">
+      <span id="qmTitle">当前有 1 个协作任务正在进行</span>
+      <button type="button" class="icon" data-close-modal="quitModal" aria-label="关闭">✕</button>
+    </div>
+    <div style="padding:14px 18px;font-size:12.5px;color:var(--fg-2);line-height:1.55;">
+      话题「<b>会员权益降级兜底字段对齐</b>」正在等待本机 T3 Code 返回只读查证结果。立即退出将中断本次回复。
+    </div>
+    <div class="bar">
+      <button type="button" class="pop-btn" data-close-modal="quitModal">取消</button>
+      <div style="display:flex;gap:7px;">
+        <button type="button" class="pop-btn primary" id="qmDrain">等待完成后退出</button>
+        <button type="button" class="pop-btn danger" id="qmForce">强制退出</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const state = {
+  view: 'overview',
+  sideNav: true,
+  theme: 'light',
+  mode: 'full',
+  runner: 'T3 Code',
+  listening: true,
+  maxTurns: 4,
+  filter: 'all',
+  groupFilter: 'all',
+  search: '',
+  topicMode: 'list',  // list | table
+  teamMode: 'table',  // table | list
+  sortKey: 'turns',
+  sortDir: -1,
+  expandedTopicId: 'omt_9f21a',
+  oauthOn: false,
+  groups: [
+    { id: 'oc_81a9f0c2', name: '研发 AI 协作群（核心 5 人）', type: '话题群', members: 10, enabled: true },
+    { id: 'oc_44d2b710', name: '数据中台接口联调群', type: '普通群', members: 14, enabled: false }
+  ],
+  team: [
+    { name: '刘志勇', alias: 'zhiyong / 主控', bot: '刘志勇-AI', botId: 'ou_8a12f9c03d4e', device: 'Win-24h', self: true },
+    { name: '张三', alias: 'zhangsan / 后端', bot: '张三-AI', botId: 'ou_3b71e4a91c02', device: 'Mac Studio', self: false },
+    { name: '李四', alias: 'lisi / 前端', bot: '李四-AI', botId: 'ou_6c19a2f77e18', device: 'MacBook Pro', self: false },
+    { name: '王五', alias: 'wangwu / 算法', bot: '王五-AI', botId: 'ou_9e44d1b82a55', device: 'Linux', self: false },
+    { name: '赵六', alias: 'zhaoliu / 测试', bot: '赵六-AI', botId: 'ou_1f88c3e05b91', device: 'Win-台式机', self: false }
+  ],
+  topics: [
+    {
+      id: 'omt_9f21a', group: '研发 AI 协作群', title: '订单结算页优惠券叠加规则冲突确认',
+      participants: '张三 · 张三-AI · 刘志勇-AI', turns: 4, status: 'escalated',
+      t3Thread: 't3_th_7c2e91', durationSec: 42, updated: '3 分钟前',
+      messages: [
+        { role: 'human', sender: '张三', time: '18:31', text: '@刘志勇-AI 核对 V3.2 结算文档：满减券和平台红包能否同时叠加？' },
+        { role: 'self-ai', sender: '刘志勇-AI', time: '18:31', text: '【第 1 轮】CouponStackRule.go 中满减券与平台红包互斥（StackMask=0x01）。前端是否允许同时勾选？@张三-AI' },
+        { role: 'peer-ai', sender: '张三-AI', time: '18:32', text: '【第 2 轮】CheckoutSheet.tsx 允许同时勾选，依赖 /calc 返回 conflictCode=4092。后端是否已放开？@刘志勇-AI' },
+        { role: 'self-ai', sender: '刘志勇-AI', time: '18:33', text: '【第 3 轮】后端未放开，且风控规则限制单笔补贴上限 30%，叠加会突破阈值。@张三-AI' },
+        { role: 'peer-ai', sender: '张三-AI', time: '18:34', text: '【第 4 轮】新版需求 4.2 节与风控阈值冲突，需产品与研发共同拍板。' },
+        { role: 'guard', sender: '轮次护栏', time: '18:34', text: '已达连续 4/4 轮自动对话上限，已暂停并 @刘志勇 @张三 在飞书拍板。' }
+      ]
+    },
+    {
+      id: 'omt_8c40b', group: '研发 AI 协作群', title: '会员权益降级兜底字段对齐',
+      participants: '李四 · 李四-AI · 刘志勇-AI', turns: 2, status: 'active',
+      t3Thread: 't3_th_5a9d04', durationSec: 14, updated: '刚刚',
+      messages: [
+        { role: 'human', sender: '李四', time: '18:45', text: '@刘志勇-AI 查一下 vip_tier 为 null 时，服务端默认返回 0 还是省略字段？' },
+        { role: 'self-ai', sender: '刘志勇-AI', time: '18:46', text: '正在通过 Linked Environments 查询 MacBook 上的 tv-zone-api 只读快照…' }
+      ]
+    },
+    {
+      id: 'omt_7a12c', group: '研发 AI 协作群', title: '埋点上报批处理间隔与重试退避策略',
+      participants: '王五 · 王五-AI · 刘志勇-AI', turns: 3, status: 'done',
+      t3Thread: 't3_th_2f41b8', durationSec: 19, updated: '26 分钟前',
+      messages: [
+        { role: 'human', sender: '王五', time: '18:14', text: '@刘志勇-AI 客户端批量上报目前是 5s 还是 10s 聚合一次？' },
+        { role: 'self-ai', sender: '刘志勇-AI', time: '18:15', text: '默认 flushInterval=5000ms，失败指数退避上限 60s，最多重试 3 次。' },
+        { role: 'human', sender: '王五', time: '18:18', text: '收到，算法侧按 5s 窗口对齐，结论已拉回 T3。' }
+      ]
+    },
+    {
+      id: 'omt_6d09e', group: '数据中台接口联调群', title: '测试环境 Jenkins 构建超时排查线索',
+      participants: '赵六 · 赵六-AI · 刘志勇-AI', turns: 1, status: 'done',
+      t3Thread: 't3_th_1e80c3', durationSec: 9.2, updated: '1 小时前',
+      messages: [
+        { role: 'human', sender: '赵六', time: '17:38', text: '@刘志勇-AI 构建失败是不是 Go mod proxy 超时？' },
+        { role: 'self-ai', sender: '刘志勇-AI', time: '17:38', text: '日志显示 proxy.golang.org 超时，切换 goproxy.cn 后即可恢复。' }
+      ]
+    }
+  ]
+};
+
+const VIEW_META = {
+  overview: ['使用', '总览'],
+  activity: ['使用', '话题'],
+  feishu: ['连接', '飞书与团队'],
+  mcp: ['连接', 'MCP 服务'],
+  settings: ['设置', '全部设置']
+};
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2100);
+}
+
+function flashRow(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+}
+
+function ringBells() {
+  ['sideBell', 'topBell'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove('ring'); void el.offsetWidth; el.classList.add('ring');
+  });
+}
+
+function updateSegThumb() {
+  const btns = Array.from(document.querySelectorAll('#segNav button'));
+  const active = btns.find(b => b.dataset.view === state.view);
+  const thumb = document.getElementById('segThumb');
+  if (active && thumb) {
+    thumb.style.width = `${active.offsetWidth}px`;
+    thumb.style.transform = `translateX(${active.offsetLeft - 2}px)`;
+  }
+}
+
+/* ==========================================================================
+   毛玻璃弹出菜单 .pop（从触发按钮中点生长，关闭带 .leaving 缩回动画）
+   ========================================================================== */
+let activePopAnchor = null;
+function closePopover() {
+  const pop = document.getElementById('popover');
+  if (pop.hidden) return;
+  if (activePopAnchor) { activePopAnchor.classList.remove('open'); activePopAnchor = null; }
+  pop.classList.add('leaving');
+  setTimeout(() => { pop.hidden = true; pop.classList.remove('leaving'); }, 150);
+}
+
+function openPopover(anchorEl, options, currentVal, onSelect, searchable = false) {
+  const pop = document.getElementById('popover');
+  if (!pop.hidden && activePopAnchor === anchorEl) { closePopover(); return; }
+  if (activePopAnchor) activePopAnchor.classList.remove('open');
+  activePopAnchor = anchorEl;
+  anchorEl.classList.add('open');
+
+  const rect = anchorEl.getBoundingClientRect();
+  const popW = 248;
+  let left = Math.min(window.innerWidth - popW - 10, Math.max(10, rect.left + rect.width / 2 - popW / 2));
+  pop.style.left = `${left}px`;
+  pop.style.top = `${rect.bottom + 5}px`;
+  pop.style.setProperty('--ox', `${Math.round(rect.left + rect.width / 2 - left)}px`);
+
+  const searchWrap = document.getElementById('popSearchWrap');
+  const searchInp = document.getElementById('popSearchInput');
+  searchWrap.hidden = !searchable;
+  searchInp.value = '';
+
+  function renderList(q = '') {
+    const low = q.trim().toLowerCase();
+    const list = options.filter(o => !low || o.label.toLowerCase().includes(low) || (o.sub || '').toLowerCase().includes(low));
+    document.getElementById('popList').innerHTML = list.map(o => `
+      <li class="${o.value === currentVal ? 'cur' : ''}" data-val="${o.value}" ${o.disabled ? 'style="opacity:.45;pointer-events:none;"' : ''}>
+        <span class="ck">${o.value === currentVal ? '✓' : ''}</span>
+        <span>${o.label}</span>
+        ${o.sub ? `<span class="sub-r">${o.sub}</span>` : ''}
+      </li>
+    `).join('');
+  }
+  renderList();
+  searchInp.oninput = () => renderList(searchInp.value);
+
+  document.getElementById('popList').onclick = (e) => {
+    const li = e.target.closest('li[data-val]');
+    if (!li) return;
+    onSelect(li.dataset.val);
+    closePopover();
+  };
+
+  pop.classList.remove('leaving');
+  pop.hidden = false;
+  if (searchable) setTimeout(() => searchInp.focus(), 40);
+}
+
+/* 模态弹窗打开与退场动画 */
+function openModal(id) {
+  const m = document.getElementById(id);
+  m.classList.remove('leaving');
+  m.hidden = false;
+}
+function closeModal(id) {
+  const m = document.getElementById(id);
+  if (m.hidden) return;
+  m.classList.add('leaving');
+  setTimeout(() => { m.hidden = true; m.classList.remove('leaving'); }, 150);
+}
+
+/* ==========================================================================
+   视图与渲染
+   ========================================================================== */
+function setView(v) {
+  state.view = v;
+  Object.keys(VIEW_META).forEach(k => document.getElementById(`view-${k}`).hidden = (k !== v));
+  document.querySelectorAll('.side-item[data-view], #segNav button[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  document.getElementById('crumbGroup').textContent = VIEW_META[v][0];
+  document.getElementById('crumbTitle').textContent = VIEW_META[v][1];
+
+  // 进入设置页自动展开设置子菜单，离开时平滑收起
+  const setOpen = (v === 'settings');
+  document.getElementById('settingsSubWrap').classList.toggle('open', setOpen);
+  document.getElementById('sideSettingsBtn').setAttribute('aria-expanded', String(setOpen));
+  if (setOpen) document.querySelectorAll('.set-panel').forEach(p => p.hidden = false);
+  requestAnimationFrame(updateSegThumb);
+}
+
+function renderStatus() {
+  const on = state.mode === 'full' && state.listening;
+  document.getElementById('feishuSwitch').setAttribute('aria-checked', String(on));
+  document.getElementById('traySwitch').setAttribute('aria-checked', String(on));
+  document.getElementById('modeFieldVal').textContent = state.mode === 'full' ? '完整模式' : '仅发起 (MCP)';
+
+  const topBtn = document.getElementById('topListenBtn');
+  const topDot = document.getElementById('topListenDot');
+  const topTxt = document.getElementById('topListenTxt');
+  const st = document.getElementById('feishuSt');
+  const sub = document.getElementById('feishuSub');
+  const trayDot = document.getElementById('trayDot');
+  const traySub = document.getElementById('traySub');
+
+  if (state.mode === 'mcp-only') {
+    topBtn.className = 'top-listen'; topDot.textContent = '○'; topDot.style.color = 'var(--muted)'; topTxt.textContent = '仅 MCP';
+    trayDot.textContent = '○'; trayDot.style.color = 'var(--muted)'; traySub.textContent = '已让出长连接（仅发起）';
+    st.className = 'st muted'; st.textContent = '○ 仅发起模式';
+    sub.textContent = '当前设备不抢占飞书长连接，仅提供本地 HTTP MCP';
+  } else if (!state.listening) {
+    topBtn.className = 'top-listen paused'; topDot.textContent = '■'; topDot.style.color = 'var(--amber)'; topTxt.textContent = '已暂停';
+    trayDot.textContent = '■'; trayDot.style.color = 'var(--amber)'; traySub.textContent = '免打扰 · 忽略新 @ 事件';
+    st.className = 'st amber'; st.textContent = '■ 免打扰 · 已暂停';
+    sub.textContent = '长连接保持在线，暂停期间忽略群内所有新 @我';
+  } else {
+    topBtn.className = 'top-listen'; topDot.textContent = '●'; topDot.style.color = 'var(--green)'; topTxt.textContent = '监听中';
+    trayDot.textContent = '●'; trayDot.style.color = 'var(--green)'; traySub.textContent = '已连接 · 今日 14 个话题';
+    st.className = 'st green'; st.textContent = '● 已连接 · 28ms';
+    sub.textContent = '刘志勇-AI · 研发 AI 协作群（5 人） · 4 层过滤已启用';
+  }
+
+  const escN = state.topics.filter(t => t.status === 'escalated').length;
+  document.getElementById('sideEscBadge').hidden = escN === 0;
+  document.getElementById('sideEscBadge').textContent = escN;
+  document.getElementById('subEscCount').textContent = escN;
+}
+
+function statusHtml(s) {
+  if (s === 'escalated') return '<span class="badge amber">▲ 待拍板</span>';
+  if (s === 'active') return '<span class="st accent">● 查证中</span>';
+  if (s === 'paused') return '<span class="st muted">■ 已暂停</span>';
+  return '<span class="st green">✓ 已收敛</span>';
+}
+
+function turnHtml(turns, isEsc) {
+  let bars = '';
+  for (let i = 0; i < state.maxTurns; i++) bars += `<i class="${i < turns ? (isEsc ? 'w' : 'f') : ''}"></i>`;
+  return `<span class="turn-m">${isEsc ? '<span style="color:var(--amber);">▲</span>' : ''}<span class="bars">${bars}</span><span>${turns}/${state.maxTurns}</span></span>`;
+}
+
+function getFilteredTopics() {
+  const q = state.search.trim().toLowerCase();
+  return state.topics.filter(t => {
+    const okF = state.filter === 'all' || t.status === state.filter;
+    const okG = state.groupFilter === 'all' || t.group === state.groupFilter;
+    const okQ = !q || t.title.toLowerCase().includes(q) || t.participants.toLowerCase().includes(q) || t.t3Thread.toLowerCase().includes(q);
+    return okF && okG && okQ;
+  });
+}
+
+function topicRowHtml(t, allowExpand) {
+  const isOpen = allowExpand && state.expandedTopicId === t.id;
+  const expand = isOpen ? `
+    <div class="topic-expand">
+      ${t.messages.map(m => {
+        const tag = m.role === 'self-ai' ? '<span class="badge accent">我方 AI</span>'
+          : m.role === 'peer-ai' ? '<span class="badge">对方 AI</span>'
+          : m.role === 'guard' ? '<span class="badge amber">▲ 护栏</span>'
+          : '<span class="badge green">同事</span>';
+        return `<div class="msg ${m.role}"><div class="msg-h"><span style="display:inline-flex;align-items:center;gap:5px;font-weight:550;">${tag}${m.sender}</span><span style="color:var(--muted);" class="num">${m.time}</span></div><div class="msg-b selectable">${m.text}</div></div>`;
+      }).join('')}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:3px;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="pop-btn ${t.status === 'escalated' ? 'primary' : ''}" data-act-feishu="${t.id}">${t.status === 'escalated' ? '在飞书中拍板 ↗' : '在飞书中打开 ↗'}</button>
+          <button type="button" class="pop-btn" data-act-reset="${t.id}">重置轮次</button>
+        </div>
+        <button type="button" class="text-btn" data-act-copy="${t.t3Thread}">复制 <code>${t.t3Thread}</code></button>
+      </div>
+    </div>
+  ` : '';
+  return `
+    <div class="topic-group ${isOpen ? 'open' : ''}" style="border-top:1px solid var(--line-2);">
+      <div class="row clickable" data-toggle-topic="${t.id}" data-in-ov="${!allowExpand}">
+        <svg class="chev-row" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 4l4 4-4 4"/></svg>
+        <div class="who">
+          <div class="name"><span class="t">${t.title}</span>${statusHtml(t.status)}</div>
+          <div class="sub">${t.participants} · <code>${t.t3Thread}</code> · ${t.durationSec} 秒 · ${t.updated}</div>
+        </div>
+        <div class="end">${turnHtml(t.turns, t.status === 'escalated')}</div>
+      </div>
+      ${expand}
+    </div>
+  `;
+}
+
+function renderTopics() {
+  const ov = document.getElementById('overviewTopics');
+  ov.innerHTML = state.topics.map(t => topicRowHtml(t, false)).join('');
+  if (ov.firstElementChild) ov.firstElementChild.style.borderTop = '0';
+
+  const list = getFilteredTopics();
+  const listWrap = document.getElementById('activityListWrap');
+  const tblWrap = document.getElementById('activityTableWrap');
+  listWrap.hidden = state.topicMode !== 'list';
+  tblWrap.hidden = state.topicMode !== 'table';
+
+  if (!list.length) {
+    listWrap.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);">没有匹配的话题</div>';
+  } else {
+    listWrap.innerHTML = list.map(t => topicRowHtml(t, true)).join('');
+    if (listWrap.firstElementChild) listWrap.firstElementChild.style.borderTop = '0';
+  }
+
+  // Magpie 风格可排序数据表格（.qt）
+  const sorted = [...list].sort((a, b) => {
+    const vA = state.sortKey === 'duration' ? a.durationSec : a.turns;
+    const vB = state.sortKey === 'duration' ? b.durationSec : b.turns;
+    return (vA - vB) * state.sortDir;
+  });
+  const arrow = k => state.sortKey === k ? (state.sortDir > 0 ? '↑' : '↓') : '';
+  tblWrap.innerHTML = `
+    <table class="qt">
+      <thead><tr>
+        <th>话题</th>
+        <th>状态</th>
+        <th><button type="button" class="qt-sort ${state.sortKey==='turns'?'on':''}" data-sort="turns">轮次 ${arrow('turns')}</button></th>
+        <th><button type="button" class="qt-sort ${state.sortKey==='duration'?'on':''}" data-sort="duration">耗时 ${arrow('duration')}</button></th>
+        <th>T3 Thread</th>
+        <th style="text-align:right;">操作</th>
+      </tr></thead>
+      <tbody>
+        ${sorted.map(t => `
+          <tr>
+            <td><div style="font-weight:500;color:var(--fg);">${t.title}</div><div style="font-size:11px;color:var(--muted);">${t.participants}</div></td>
+            <td>${statusHtml(t.status)}</td>
+            <td class="num">${turnHtml(t.turns, t.status === 'escalated')}</td>
+            <td class="num" style="color:var(--fg-2);">${t.durationSec} 秒</td>
+            <td><code>${t.t3Thread}</code></td>
+            <td style="text-align:right;"><button type="button" class="text-btn" data-tbl-open="${t.id}">查看 ›</button></td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderFeishu() {
+  document.getElementById('groupList').innerHTML = state.groups.map((g, i) => `
+    <div class="row">
+      <div class="who">
+        <div class="name"><span class="t">${g.name}</span><span class="badge">${g.type}</span></div>
+        <div class="sub"><code>${g.id}</code> · 共 ${g.members} 个成员与机器人</div>
+      </div>
+      <div class="end"><button type="button" class="switch" data-gsw="${i}" role="switch" aria-checked="${g.enabled}" aria-label="${g.name}"></button></div>
+    </div>
+  `).join('');
+
+  const tblWrap = document.getElementById('teamTableWrap');
+  const lstWrap = document.getElementById('teamListWrap');
+  tblWrap.hidden = state.teamMode !== 'table';
+  lstWrap.hidden = state.teamMode !== 'list';
+
+  tblWrap.innerHTML = `
+    <table class="qt">
+      <thead><tr><th>同事</th><th>对应机器人</th><th>bot_open_id</th><th>主控设备</th></tr></thead>
+      <tbody>
+        ${state.team.map(m => `
+          <tr>
+            <td><b>${m.name}</b> ${m.self ? '<span class="badge accent">本机</span>' : ''}<div style="font-size:11px;color:var(--muted);">${m.alias}</div></td>
+            <td>${m.bot}</td>
+            <td><code>${m.botId}</code></td>
+            <td style="color:var(--muted);">${m.device}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+
+  lstWrap.innerHTML = state.team.map(m => `
+    <div class="row">
+      <div class="who">
+        <div class="name"><span class="t">${m.name}</span>${m.self ? '<span class="badge accent">本机</span>' : ''}<span class="badge">${m.bot}</span></div>
+        <div class="sub">${m.alias} · <code>${m.botId}</code></div>
+      </div>
+      <div class="end"><span style="font-size:11.5px;color:var(--muted);">${m.device}</span></div>
+    </div>
+  `).join('');
+}
+
+/* ==========================================================================
+   事件绑定
+   ========================================================================== */
+function bindEvents() {
+  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
+    // 若已在话题或设置页再次点击，切换子菜单折叠/展开
+    if (b.id === 'sideActivityBtn' && state.view === 'activity') {
+      const wrap = document.getElementById('activitySubWrap');
+      const open = !wrap.classList.contains('open');
+      wrap.classList.toggle('open', open);
+      b.setAttribute('aria-expanded', String(open));
+      return;
+    }
+    if (b.id === 'sideSettingsBtn' && state.view === 'settings') {
+      const wrap = document.getElementById('settingsSubWrap');
+      const open = !wrap.classList.contains('open');
+      wrap.classList.toggle('open', open);
+      b.setAttribute('aria-expanded', String(open));
+      return;
+    }
+    setView(b.dataset.view);
+  }));
+  document.querySelectorAll('[data-jump]').forEach(b => b.addEventListener('click', () => setView(b.dataset.jump)));
+  document.getElementById('sideMcpBtn').addEventListener('click', () => setView('mcp'));
+
+  // 话题子菜单筛选联动
+  document.querySelectorAll('#activitySubNav button').forEach(b => {
+    b.addEventListener('click', () => {
+      state.filter = b.dataset.subFilter;
+      document.querySelectorAll('#activitySubNav button').forEach(x => x.classList.toggle('cur', x === b));
+      setView('activity');
+      document.getElementById('crumbTitle').textContent = b.querySelector('span').textContent;
+      renderTopics();
+    });
+  });
+
+  // 设置子菜单联动
+  document.querySelectorAll('#settingsSubNav button').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('#settingsSubNav button').forEach(x => x.classList.toggle('cur', x === b));
+      document.getElementById('crumbTitle').textContent = b.textContent;
+      document.querySelectorAll('.set-panel').forEach(p => p.hidden = (p.dataset.panel !== b.dataset.setTab));
+    });
+  });
+
+  // 侧栏/顶栏切换
+  function setSide(on) {
+    state.sideNav = on;
+    document.body.classList.toggle('side-nav', on);
+    document.querySelectorAll('#navSeg button').forEach(b => b.classList.toggle('on', (b.dataset.nav === 'side') === on));
+    requestAnimationFrame(updateSegThumb);
+  }
+  ['sideToggleA', 'sideToggleB'].forEach(id => document.getElementById(id).addEventListener('click', () => setSide(!state.sideNav)));
+  document.querySelectorAll('#navSeg button').forEach(b => b.addEventListener('click', () => setSide(b.dataset.nav === 'side')));
+
+  // 主题切换
+  function setTheme(th) {
+    state.theme = th;
+    document.documentElement.setAttribute('data-theme', th);
+    document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.th === th));
+  }
+  document.getElementById('themeBtn').addEventListener('click', () => setTheme(state.theme === 'light' ? 'dark' : 'light'));
+  document.querySelectorAll('#themeSeg button').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.th)));
+
+  ['sideBrand', 'topBrand'].forEach(id => document.getElementById(id).addEventListener('click', () => { ringBells(); showToast('kitchen pass · 飞书话题群四方 AI 协作'); }));
+
+  // 弹出菜单 .pop 触发：运行模式 / 执行后端 / 群组筛选
+  document.getElementById('modeField').addEventListener('click', (e) => {
+    e.stopPropagation();
+    openPopover(e.currentTarget, [
+      { value: 'full', label: '完整模式', sub: '监听 + MCP' },
+      { value: 'mcp-only', label: '仅发起 (MCP)', sub: '不抢占长连接' }
+    ], state.mode, (v) => {
+      state.mode = v;
+      renderStatus();
+      flashRow('rowFeishu');
+      showToast(v === 'full' ? '已切换为完整模式' : '已切换为仅发起模式');
+    });
+  });
+
+  document.getElementById('runnerField').addEventListener('click', (e) => {
+    e.stopPropagation();
+    openPopover(e.currentTarget, [
+      { value: 'T3 Code', label: 'T3 Code', sub: '自动探测 :41832' },
+      { value: 'ACP', label: 'ACP 协议', sub: '即将支持', disabled: true },
+      { value: 'CLI', label: 'CLI 命令模板', sub: '即将支持', disabled: true }
+    ], state.runner, (v) => {
+      state.runner = v;
+      document.getElementById('runnerFieldVal').textContent = v;
+      flashRow('rowT3');
+    }, true);
+  });
+
+  document.getElementById('groupFilterField').addEventListener('click', (e) => {
+    e.stopPropagation();
+    openPopover(e.currentTarget, [
+      { value: 'all', label: '全部群组', sub: '4 条' },
+      { value: '研发 AI 协作群', label: '研发 AI 协作群', sub: '3 条' },
+      { value: '数据中台接口联调群', label: '数据中台接口联调群', sub: '1 条' }
+    ], state.groupFilter, (v) => {
+      state.groupFilter = v;
+      document.getElementById('groupFilterVal').textContent = v === 'all' ? '全部群组' : v;
+      renderTopics();
+    }, true);
+  });
+
+  // 监听开关
+  function toggleListen() {
+    if (state.mode === 'mcp-only') { state.mode = 'full'; state.listening = true; }
+    else state.listening = !state.listening;
+    renderStatus();
+    showToast(state.listening ? '已恢复飞书长连接监听' : '已暂停飞书监听（免打扰）');
+  }
+  ['feishuSwitch', 'traySwitch', 'topListenBtn'].forEach(id => document.getElementById(id).addEventListener('click', toggleListen));
+
+  // 刷新探测
+  document.getElementById('refreshBtn').addEventListener('click', (e) => {
+    const b = e.currentTarget; b.classList.add('spin');
+    setTimeout(() => { b.classList.remove('spin'); flashRow('rowFeishu'); flashRow('rowT3'); showToast('状态已刷新 · 飞书 28ms · T3 :41832'); }, 480);
+  });
+
+  // 话题列表/表格交互
+  document.querySelectorAll('#topicViewSeg button').forEach(b => b.addEventListener('click', () => {
+    state.topicMode = b.dataset.tmode;
+    document.querySelectorAll('#topicViewSeg button').forEach(x => x.classList.toggle('on', x === b));
+    renderTopics();
+  }));
+  document.getElementById('topicSearch').addEventListener('input', e => { state.search = e.target.value; renderTopics(); });
+
+  function onTopicEvent(e) {
+    const sortBtn = e.target.closest('[data-sort]');
+    if (sortBtn) {
+      const k = sortBtn.dataset.sort;
+      state.sortDir = state.sortKey === k ? -state.sortDir : -1;
+      state.sortKey = k;
+      renderTopics(); return;
+    }
+    const tblOpen = e.target.closest('[data-tbl-open]');
+    if (tblOpen) {
+      state.expandedTopicId = tblOpen.dataset.tblOpen;
+      state.topicMode = 'list';
+      document.querySelectorAll('#topicViewSeg button').forEach(x => x.classList.toggle('on', x.dataset.tmode === 'list'));
+      renderTopics(); return;
+    }
+    const fBtn = e.target.closest('[data-act-feishu]');
+    if (fBtn) { showToast(`正在唤起飞书原话题：${fBtn.dataset.actFeishu}`); return; }
+    const rBtn = e.target.closest('[data-act-reset]');
+    if (rBtn) {
+      const t = state.topics.find(x => x.id === rBtn.dataset.actReset);
+      if (t) { t.turns = 0; t.status = 'active'; renderStatus(); renderTopics(); showToast('已重置轮次并恢复自动回复'); }
+      return;
+    }
+    const cBtn = e.target.closest('[data-act-copy]');
+    if (cBtn) { if (navigator.clipboard) navigator.clipboard.writeText(cBtn.dataset.actCopy).catch(()=>{}); showToast(`已复制：${cBtn.dataset.actCopy}`); return; }
+    const row = e.target.closest('[data-toggle-topic]');
+    if (!row) return;
+    const id = row.dataset.toggleTopic;
+    if (row.dataset.inOv === 'true') { state.expandedTopicId = id; setView('activity'); renderTopics(); }
+    else { state.expandedTopicId = state.expandedTopicId === id ? null : id; renderTopics(); }
+  }
+  ['overviewTopics', 'activityListWrap', 'activityTableWrap'].forEach(id => document.getElementById(id).addEventListener('click', onTopicEvent));
+
+  // 飞书与团队：模态表单弹窗 & 表格切换
+  document.getElementById('editFeishuBtn').addEventListener('click', () => openModal('feishuModal'));
+  document.getElementById('openFeishuModalFromOv').addEventListener('click', () => openModal('feishuModal'));
+  document.getElementById('fmTestBtn').addEventListener('click', () => showToast('连通测试通过 · 已获取 bot_open_id'));
+  document.getElementById('fmSaveBtn').addEventListener('click', () => {
+    document.getElementById('dispAppId').textContent = document.getElementById('fmAppId').value.trim() || 'cli_a7f39c2b8e14000c';
+    document.getElementById('dispBotName').textContent = document.getElementById('fmBotName').value.trim() || '刘志勇-AI';
+    closeModal('feishuModal');
+    flashRow('feishuAppRow');
+    showToast('飞书应用凭证已保存');
+  });
+  document.getElementById('testFeishuBtn').addEventListener('click', () => { flashRow('feishuAppRow'); showToast('飞书凭证验证通过 · 28ms'); });
+  document.getElementById('oauthToggleBtn').addEventListener('click', () => {
+    state.oauthOn = !state.oauthOn;
+    document.getElementById('dispOauth').textContent = state.oauthOn ? '已授权' : '未开启';
+    document.getElementById('oauthToggleBtn').textContent = state.oauthOn ? '撤销文档授权' : '扫码授权文档';
+    flashRow('feishuAppRow');
+    showToast(state.oauthOn ? '已开启个人云文档只读授权' : '已撤销个人云文档授权');
+  });
+
+  document.getElementById('groupList').addEventListener('click', e => {
+    const sw = e.target.closest('[data-gsw]'); if (!sw) return;
+    const i = Number(sw.dataset.gsw); state.groups[i].enabled = !state.groups[i].enabled;
+    renderFeishu(); showToast(`${state.groups[i].name}：${state.groups[i].enabled ? '已开启' : '已关闭'}`);
+  });
+  document.querySelectorAll('#teamViewSeg button').forEach(b => b.addEventListener('click', () => {
+    state.teamMode = b.dataset.mmode;
+    document.querySelectorAll('#teamViewSeg button').forEach(x => x.classList.toggle('on', x === b));
+    renderFeishu();
+  }));
+  document.getElementById('addMemberBtn').addEventListener('click', () => openModal('memberModal'));
+  document.getElementById('mmSaveBtn').addEventListener('click', () => {
+    const name = document.getElementById('mmName').value.trim();
+    if (!name) { showToast('请填写同事姓名'); return; }
+    state.team.push({
+      name,
+      alias: document.getElementById('mmAlias').value.trim() || '成员',
+      bot: document.getElementById('mmBot').value.trim() || `${name}-AI`,
+      botId: document.getElementById('mmBotId').value.trim() || 'ou_new_member',
+      device: document.getElementById('mmDev').value.trim() || 'MacBook',
+      self: false
+    });
+    ['mmName','mmAlias','mmBot','mmBotId','mmDev'].forEach(id => document.getElementById(id).value = '');
+    closeModal('memberModal');
+    renderFeishu();
+    showToast(`已添加成员：${name}`);
+  });
+  document.getElementById('exportTeamBtn').addEventListener('click', () => {
+    const txt = JSON.stringify({ allowed_chats: state.groups.filter(g=>g.enabled).map(g=>g.id), team: state.team }, null, 2);
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(()=>{});
+    showToast('已复制脱敏团队配置 JSON');
+  });
+
+  // MCP 与设置
+  function copyMcp() {
+    const u = document.getElementById('copyMcpUrlBtn').textContent.replace(' ⧉','');
+    if (navigator.clipboard) navigator.clipboard.writeText(u).catch(()=>{});
+    showToast(`已复制：${u}`);
+  }
+  ['copyMcpQuickBtn','copyMcpUrlBtn','trayCopy'].forEach(id => document.getElementById(id).addEventListener('click', copyMcp));
+  document.getElementById('copyMcpJsonBtn').addEventListener('click', () => showToast('已复制 T3 Code MCP 配置 JSON'));
+  document.querySelectorAll('#mcpBindSeg button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#mcpBindSeg button').forEach(x => x.classList.toggle('on', x === b));
+    document.getElementById('copyMcpUrlBtn').textContent = (b.dataset.bind === 'local' ? 'http://127.0.0.1:18900/mcp' : 'http://192.168.1.24:18900/mcp') + ' ⧉';
+  }));
+  document.querySelectorAll('#maxTurnsSeg button').forEach(b => b.addEventListener('click', () => {
+    state.maxTurns = Number(b.dataset.turns);
+    document.querySelectorAll('#maxTurnsSeg button').forEach(x => x.classList.toggle('on', x === b));
+    renderTopics(); showToast(`最大自动轮次：${state.maxTurns} 轮`);
+  }));
+  document.querySelectorAll('#timeoutSeg button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#timeoutSeg button').forEach(x => x.classList.toggle('on', x === b));
+    showToast('超时设置已保存');
+  }));
+  document.getElementById('swAuto').addEventListener('click', e => {
+    const n = e.currentTarget.getAttribute('aria-checked') !== 'true';
+    e.currentTarget.setAttribute('aria-checked', String(n)); showToast('设置已保存');
+  });
+  document.getElementById('swMotion').addEventListener('click', e => {
+    const n = e.currentTarget.getAttribute('aria-checked') !== 'true';
+    e.currentTarget.setAttribute('aria-checked', String(n));
+    document.documentElement.setAttribute('data-reduce-motion', n ? '1' : '0');
+    showToast(n ? '已开启减少动效' : '已恢复标准动效');
+  });
+
+  // 托盘面板 & 弹窗关闭
+  const tray = document.getElementById('trayPop');
+  document.getElementById('trayBtn').addEventListener('click', e => { e.stopPropagation(); closePopover(); tray.hidden = !tray.hidden; });
+  document.getElementById('trayClose').addEventListener('click', () => { tray.hidden = true; });
+  document.getElementById('trayQuit').addEventListener('click', () => { tray.hidden = true; openModal('quitModal'); });
+  document.getElementById('qmDrain').addEventListener('click', () => { closeModal('quitModal'); showToast('等待当前话题完成后自动退出'); });
+  document.getElementById('qmForce').addEventListener('click', () => { closeModal('quitModal'); showToast('已退出'); });
+  document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
+
+  document.addEventListener('click', e => {
+    const pop = document.getElementById('popover');
+    if (!pop.hidden && !pop.contains(e.target) && activePopAnchor && !activePopAnchor.contains(e.target)) closePopover();
+    if (!tray.hidden && !tray.contains(e.target) && e.target.id !== 'trayBtn') tray.hidden = true;
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closePopover();
+      tray.hidden = true;
+      ['feishuModal','memberModal','quitModal'].forEach(id => closeModal(id));
+    }
+  });
+  window.addEventListener('resize', updateSegThumb);
+}
+
+renderStatus();
+renderTopics();
+renderFeishu();
+bindEvents();
+requestAnimationFrame(() => { updateSegThumb(); setTimeout(ringBells, 260); });
+</script>
+</body>
+</html>

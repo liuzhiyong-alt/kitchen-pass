@@ -1,0 +1,49 @@
+# 操作系统生成文件
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+
+# IDE 与编辑器配置
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Go 构建与测试产物
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.txt
+/bin/
+/dist/
+/build/bin/
+/build/output/
+
+# Wails v3 临时打包产物
+*.app/
+*.dmg
+*.pkg
+*.msi
+
+# 本地运行数据与敏感凭证（严禁提交）
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+secrets.json
+config.local.json
+update-state.json
+.env
+.env.*
+*.log
+
+# 临时调试与截图过程目录
+/shots/
+/tmp/
