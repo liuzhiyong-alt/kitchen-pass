@@ -16,6 +16,7 @@ import (
 type Health struct {
 	FeishuConnected bool   `json:"feishu_connected"`
 	T3Ready         bool   `json:"t3_ready"`
+	T3Connected     bool   `json:"t3_connected"`
 	T3Port          int    `json:"t3_port"`
 	T3Detail        string `json:"t3_detail"`
 	NoiseCount      int64  `json:"noise_count"`
@@ -34,7 +35,11 @@ type Operations struct {
 	UpdateStatus       func() any
 	UpdateAction       func(context.Context, string, bool) error
 	Quit               func(context.Context, bool, bool) error
-	Show               func()
+	Show               func() bool
+	ResetTurns         func(context.Context, string) error
+	SetPaused          func(context.Context, string, bool) error
+	PendingApprovals   func() any
+	DecideApproval     func(string, bool) error
 }
 
 // API 持有管理接口共享的本地状态与外部操作接缝。
@@ -77,8 +82,12 @@ func (a *API) Handler() http.Handler {
 	}
 	m.HandleFunc("POST /api/app/quit", a.quit)
 	m.HandleFunc("POST /api/app/show", a.show)
+	m.HandleFunc("GET /api/approvals", a.approvals)
+	m.HandleFunc("POST /api/approvals/{id}", a.approve)
 	if a.MCP != nil {
-		m.Handle("/mcp", a.MCP)
+		for _, method := range []string{"POST", "GET", "DELETE"} {
+			m.Handle(method+" /mcp", a.MCP)
+		}
 	}
 	m.Handle("GET /", Assets())
 	return LocalOnly(m)
@@ -132,6 +141,10 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) {
 	if measured > 0 {
 		average = sum / int64(measured)
 	}
+	var approvals any = []any{}
+	if a.Ops.PendingApprovals != nil {
+		approvals = a.Ops.PendingApprovals()
+	}
 	JSON(w, 200, struct {
 		Health
 		Mode        string `json:"mode"`
@@ -140,7 +153,8 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) {
 		TopicsToday int    `json:"topics_today"`
 		Average     int64  `json:"average_duration_ms"`
 		Escalated   int    `json:"escalated"`
-	}{h, c.Mode, c.Listening, mcpURL(c.MCP.Port), count, average, escalated})
+		Approvals   any    `json:"approvals"`
+	}{h, c.Mode, c.Listening, mcpURL(c.MCP.Port), count, average, escalated, approvals})
 }
 
 // mcpURL 返回当前本地客户端连接地址。
@@ -193,7 +207,11 @@ func (a *API) messages(w http.ResponseWriter, r *http.Request) {
 
 // resetTurns 恢复话题轮次状态。
 func (a *API) resetTurns(w http.ResponseWriter, r *http.Request) {
-	if err := a.Store.ResetTurns(r.Context(), r.PathValue("id")); err != nil {
+	op := a.Store.ResetTurns
+	if a.Ops.ResetTurns != nil {
+		op = a.Ops.ResetTurns
+	}
+	if err := op(r.Context(), r.PathValue("id")); err != nil {
 		fail(w, 404, "话题不存在或无法更新")
 		return
 	}
@@ -208,7 +226,11 @@ func (a *API) pauseTopic(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "话题不存在")
 		return
 	}
-	if err = a.Store.SetPaused(r.Context(), id, t.Status != store.StatusPaused); err != nil {
+	op := a.Store.SetPaused
+	if a.Ops.SetPaused != nil {
+		op = a.Ops.SetPaused
+	}
+	if err = op(r.Context(), id, t.Status != store.StatusPaused); err != nil {
 		fail(w, 500, "话题状态更新失败")
 		return
 	}
@@ -289,11 +311,10 @@ func (a *API) quit(w http.ResponseWriter, r *http.Request) {
 
 // show 唤醒当前桌面窗口。
 func (a *API) show(w http.ResponseWriter, r *http.Request) {
-	if a.Ops.Show == nil {
+	if a.Ops.Show == nil || !a.Ops.Show() {
 		fail(w, 503, "桌面窗口不可用")
 		return
 	}
-	a.Ops.Show()
 	JSON(w, 200, map[string]bool{"ok": true})
 }
 

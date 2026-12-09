@@ -28,8 +28,9 @@ type Bridge struct {
 
 // queuedEvent 保存已验证的事件及暂停时标记的不可执行状态。
 type queuedEvent struct {
-	event Event
-	skip  bool
+	event      Event
+	skip       bool
+	recordOnly bool
 }
 
 // topicWorker 仅在含有待执行或正在执行的事件时存在。
@@ -57,7 +58,9 @@ func (b *Bridge) Handle(ctx context.Context, event Event) (Disposition, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if result := filter(b.cfg.Snapshot(), event); result != Accepted {
+	result := filter(b.cfg.Snapshot(), event)
+	recordOnly := result == IgnoredMention && b.isHumanInterjection(ctx, event)
+	if result != Accepted && !recordOnly {
 		b.noise++
 		return result, nil
 	}
@@ -97,8 +100,21 @@ func (b *Bridge) Handle(ctx context.Context, event Event) (Disposition, error) {
 		b.workers[event.ThreadID] = worker
 		go b.work(event.ThreadID, worker)
 	}
-	worker.queue = append(worker.queue, queuedEvent{event: event, skip: paused})
+	worker.queue = append(worker.queue, queuedEvent{event: event, skip: paused, recordOnly: recordOnly})
 	return Accepted, nil
+}
+
+// isHumanInterjection 允许已知人类在已有白名单话题中插话重置轮次，但不触发 Agent。
+func (b *Bridge) isHumanInterjection(ctx context.Context, event Event) bool {
+	if event.SenderType != "user" || event.MessageID == "" || event.ThreadID == "" {
+		return false
+	}
+	cfg := b.cfg.Snapshot()
+	if _, ok := knownSender(cfg, event); !ok {
+		return false
+	}
+	topic, err := b.store.GetThread(ctx, event.ThreadID)
+	return err == nil && topic.ChatID == event.ChatID && (event.RootMessageID == "" || event.RootMessageID == topic.RootMessageID)
 }
 
 // filter 只依据结构化的身份与群配置，不将正文当作控制信息。
@@ -150,6 +166,13 @@ func (b *Bridge) NoiseCount() uint64 {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.noise
+}
+
+// ActiveCount 返回包含待执行或正在执行事件的实际话题数。
+func (b *Bridge) ActiveCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.workers)
 }
 
 // WaitIdle 等待当前已接收的所有话题队列执行完毕。

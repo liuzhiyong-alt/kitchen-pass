@@ -18,10 +18,11 @@ func Run(rawURL string, hooks Hooks) error {
 		return err
 	}
 	h := &nativeHost{hooks: hooks, done: make(chan struct{})}
+	args, profile := evidenceOptions()
 	h.app = application.New(application.Options{
 		Name: "Kitchen Pass", Icon: trayIcon(hooks.currentStatus()),
 		Mac:        application.MacOptions{ActivationPolicy: application.ActivationPolicyRegular},
-		Windows:    application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
+		Windows:    application.WindowsOptions{DisableQuitOnLastWindowClosed: true, AdditionalBrowserArgs: args, WebviewUserDataPath: profile},
 		ShouldQuit: h.shouldQuit,
 		OnShutdown: h.shutdown,
 	})

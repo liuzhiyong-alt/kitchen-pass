@@ -36,6 +36,12 @@ function bindNavigation() {
 
 // 总览监听、模式选择和健康探测。
 function bindOverview() {
+  $('approvalList').addEventListener('click',e => {
+    const button=e.target.closest('[data-approval]'); if(!button) return;
+    const allow=button.dataset.allow==='true';
+    if(allow&&!confirm('确认向上述目标发送完整消息？'))return;
+    mutate(`approvals/${pathID(button.dataset.approval)}`,'POST',{allow},['overview'],allow?'已批准发送':'已拒绝发送');
+  });
   on('modeField',e => {
     if (!state.overview) return;
     openPopover(e.currentTarget,[{value:'full',label:'完整模式',sub:'监听 + MCP'},{value:'mcp-only',label:'仅发起 (MCP)',sub:'不抢占长连接'}],state.overview.mode,

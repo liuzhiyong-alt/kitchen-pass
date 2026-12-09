@@ -7,3 +7,8 @@ ts	phase	decision	why	evidence	result
 2026-12-09T15:01:11+08:00	storage	合入配置、SQLite 数据层并复跑测试	为后续协作状态及 HTTP API 提供稳定契约	85e5655; mise exec -- go test ./internal/appdir ./internal/config ./internal/store -count=1	VERIFIED: 三个 package 通过
 2026-12-09T15:04:28+08:00	api	实现五页 REST、SSE 与本机访问边界	实际 SQLite 和配置文件读写；未经认证的 LAN 绑定拒绝	internal/gui/api_test.go; internal/gui/http_test.go; mise exec -- go test ./...; go vet ./...	VERIFIED: 现有四个 package 通过；飞书/T3 等外部适配尚待合入
 2026-12-09T15:07:02+08:00	runtime	启动真实 Windows headless 二进制并验证七个 HTTP 路径和退出	验证真正的嵌入资源、SQLite、配置与 HTTP 而非契约替身；取消固定退出延迟，依赖 HTTP 优雅关停	scripts/smoke.mjs; mise exec -- go build -o <temp.exe> .; mise exec -- node scripts/smoke.mjs <temp.exe>	VERIFIED: HTTP 200，进程退出 0；桌面及飞书尚未接通
+2026-12-09T15:27:30+08:00	integration	合入飞书、T3 探测、桌面、更新、MCP 与协作状态机	模块独立测试后在主控组装；T3 当前无可验证强制只读隔离，拒绝自动执行	d21736f; d8c0953; eb96370; 139850f; 799cc09; b46dbde; docs/IMPLEMENTATION.md	模块测试通过；真实 T3 自动执行 NOT VERIFIED
+2026-12-09T15:27:30+08:00	integration	为外发增加本机逐次审批，并限制管理面为 loopback	群消息和 AI 输出不能作为发送授权，未认证 LAN 不安全	internal/app/approval.go; internal/gui/approval_api.go; scripts/smoke.mjs	VERIFIED: 审批拒绝后请求失败，无外发；实际发送未测试
+2026-12-09T15:27:30+08:00	test	真实二进制启动发现 MCP 路由冲突，修正方法限定并重跑	Go ServeMux 中 GET / 与无方法 /mcp 冲突，单元测试原未挂载 MCP	internal/gui/api.go; scripts/smoke.mjs	VERIFIED: MCP 初始化、工具调用、端口切换、退出 0
+2026-12-09T15:27:30+08:00	native	原生 WebView2 调试参数受 Wails loader 清空，改为仅测试构建配置	生产构建不开放调试端口，真实原生界面可验证	scripts/native-smoke.mjs; docs/evidence/native/; internal/desktop/evidence_testbuild.go	VERIFIED: 五页、主题持久化、退出 0，另测关窗与呼出；WebView2 退出时有 1412 日志
+2026-12-09T15:27:30+08:00	release	本地构建 Windows 0.1.0 产物并执行离线烟测	验证发布脚本生成的真实程序，不发布或安装	dist/kitchen-pass-windows-amd64.exe; scripts/smoke.mjs	VERIFIED: 真实 MCP、API、拒绝发送、切换端口、退出 0

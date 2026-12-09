@@ -380,3 +380,21 @@ func TestTurnsPauseAndHumanReset(t *testing.T) {
 		t.Fatalf("手动重置: %+v", got)
 	}
 }
+
+// TestHumanInterjectionWithoutMention 验证已有话题内人类插话重置轮次，但不会触发 Agent。
+func TestHumanInterjectionWithoutMention(t *testing.T) {
+	r := safeRunner()
+	b, _, db := fixture(t, bridge.Options{Runner: r})
+	handle(t, b, event("bot1", "topic", "app"), bridge.Accepted)
+	idle(t, b)
+	if thread(t, db, "topic").ConsecutiveBotTurns != 1 {
+		t.Fatal("bot turn not recorded")
+	}
+	e := event("human1", "topic", "user")
+	e.Mentions = nil
+	handle(t, b, e, bridge.Accepted)
+	idle(t, b)
+	if thread(t, db, "topic").ConsecutiveBotTurns != 0 || r.calls.Load() != 1 {
+		t.Fatal("human interjection did not reset or triggered extra turn")
+	}
+}

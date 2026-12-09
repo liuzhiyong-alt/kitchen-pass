@@ -21,6 +21,14 @@ func (c *Client) Listen(ctx context.Context, onEvent func(context.Context, Event
 	return c.listen(ctx, onEvent)
 }
 
+// ListenWithStatus 额外提供实际 WebSocket 生命周期状态，不把长连接启动尝试误报为在线。
+func (c *Client) ListenWithStatus(ctx context.Context, onEvent func(context.Context, Event) error, onStatus func(bool)) error {
+	if onStatus == nil {
+		return c.Listen(ctx, onEvent)
+	}
+	return c.listen(ctx, onEvent, larkws.WithOnReady(func() { onStatus(true) }), larkws.WithOnReconnected(func() { onStatus(true) }), larkws.WithOnReconnecting(func() { onStatus(false) }), larkws.WithOnDisconnected(func() { onStatus(false) }))
+}
+
 // listen 构造独立长连接；包内测试可注入 SDK dialer，无须访问真实平台。
 func (c *Client) listen(ctx context.Context, onEvent func(context.Context, Event) error, options ...larkws.ClientOption) error {
 	if onEvent == nil {

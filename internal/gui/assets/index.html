@@ -135,6 +135,7 @@
     <div class="view-wrap">
       <!-- ==================== 1. 总览（极简紧凑，配 Magpie .field 弹出选择器） ==================== -->
       <main class="view" id="view-overview">
+        <section class="list" id="approvalList" hidden aria-label="待确认发送"></section>
         <section class="list" id="serviceList">
           <div class="row" id="rowFeishu">
             <span class="ic-box">
@@ -289,7 +290,7 @@
             <div class="end">
               <div class="segs" id="mcpBindSeg">
                 <button type="button" class="on" data-bind="local">本机</button>
-                <button type="button" data-bind="lan">局域网</button>
+                <button type="button" data-bind="lan" disabled title="当前版本仅支持本机访问">局域网</button>
               </div>
             </div>
           </div>
@@ -392,7 +393,7 @@
             <div class="row"><div class="who"><div class="name" id="updateVersion">版本 —</div><div class="sub" id="updateState">读取中</div></div><button class="pop-btn" id="updateCheck">检查更新</button><button class="pop-btn" id="updateDownload" hidden>下载</button><button class="pop-btn primary" id="updateApply" hidden>安装并重启</button></div>
             <div class="row"><div class="who">自动检测</div><button class="switch" id="swCheck" role="switch" aria-label="自动检测" aria-checked="false"></button></div>
             <div class="row"><div class="who">自动下载</div><button class="switch" id="swDownload" role="switch" aria-label="自动下载" aria-checked="false"></button></div>
-            <div class="row"><div class="who">空闲时自动重启</div><button class="switch" id="swRestart" role="switch" aria-label="空闲自动重启" aria-checked="false"></button></div>
+            <div class="row"><div class="who">安装前需要本机确认<div class="sub">不自动重启</div></div><button class="switch" id="swRestart" role="switch" aria-label="空闲自动重启" aria-checked="false" disabled></button></div>
             <div class="row"><div class="who">镜像前缀</div><input class="inp mono" id="mirrorPrefix" aria-label="镜像前缀"></div>
             <div class="row"><div class="who">自定义 Feed</div><input class="inp mono" id="feedURL" aria-label="自定义 Feed"></div>
           </section>

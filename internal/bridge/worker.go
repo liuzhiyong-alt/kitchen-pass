@@ -74,7 +74,8 @@ func (b *Bridge) work(id string, worker *topicWorker) {
 func (b *Bridge) prepare(cfg config.Config, item queuedEvent) (preparedTurn, error) {
 	event := item.event
 	// 配置可能在排队期间变更，不再授权的事件不能进入执行。
-	if filter(cfg, event) != Accepted {
+	result := filter(cfg, event)
+	if result != Accepted && !(item.recordOnly && result == IgnoredMention && b.isHumanInterjection(context.Background(), event)) {
 		b.noise++
 		return preparedTurn{}, nil
 	}
@@ -111,7 +112,7 @@ func (b *Bridge) prepare(cfg config.Config, item queuedEvent) (preparedTurn, err
 		}
 	}
 	_, err = b.store.AppendTopicMessage(ctx, store.TopicMessage{FeishuThreadID: event.ThreadID, FeishuMsgID: event.MessageID, Role: role, SenderName: name, Content: event.Content, CreatedAt: event.Timestamp})
-	// 内置默认提示词含有跨设备建议，本地只读桥接不使用该建议。
+	// 默认指导已经由固定约束覆盖，不重复传入。
 	guidance := cfg.Guard.SystemPrompt
 	if guidance == config.DefaultSystemPrompt {
 		guidance = ""
@@ -127,6 +128,9 @@ func nextAction(topic *store.ThreadMapping, item queuedEvent, maxTurns int) turn
 			return recordOnly
 		}
 		topic.Status = store.StatusActive
+		if item.recordOnly {
+			return recordOnly
+		}
 		return runTurn
 	}
 	if item.skip || topic.Status == store.StatusPaused || topic.Status == store.StatusEscalated {

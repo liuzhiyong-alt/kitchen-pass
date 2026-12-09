@@ -102,6 +102,7 @@ function connectEvents() {
   events.addEventListener('status.changed', () => { refresh.overview(); refresh.feishu(); });
   events.addEventListener('topic.updated', () => { refresh.topics(); refresh.overview(); loadMessages(); });
   events.addEventListener('mcp.called', () => { refresh.mcp(); refresh.overview(); });
+  events.addEventListener('approval.changed', () => { refresh.overview(); showToast('发送确认状态已更新，请查看总览'); });
   events.addEventListener('update.changed', refresh.update);
   events.addEventListener('app.draining', () => showToast('正在等待活跃话题处理完成后退出'));
   window.addEventListener('pagehide', () => events.close(), {once:true});

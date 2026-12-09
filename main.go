@@ -2,59 +2,127 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"time"
 
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/app"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/appdir"
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/autostart"
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/bridge"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/config"
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/desktop"
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/feishu"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/gui"
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/mcpserver"
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/singleinstance"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/store"
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/update"
 )
 
 // version 由发布构建注入，开发构建不自动更新。
 var version = "dev"
 
+// startOptions 定义独立数据目录、开发验收与升级交接参数。
+type startOptions struct {
+	dir                             string
+	port                            int
+	headless, offline, waitInstance bool
+}
+
 // main 解析启动参数并建立本地应用运行环境。
 func main() {
-	dir := flag.String("data-dir", "", "覆盖本地数据目录")
-	port := flag.Int("port", 0, "覆盖本机 HTTP 端口")
+	var opts startOptions
+	flag.StringVar(&opts.dir, "data-dir", "", "覆盖本地数据目录")
+	flag.IntVar(&opts.port, "port", 0, "覆盖本机 HTTP 端口")
+	flag.BoolVar(&opts.headless, "headless", false, "不启动桌面窗口")
+	flag.BoolVar(&opts.offline, "offline", false, "不连接飞书、T3 或更新源")
+	flag.BoolVar(&opts.waitInstance, "wait-instance", false, "安装升级后等待旧实例退出")
 	showVersion := flag.Bool("version", false, "打印版本")
-	_ = flag.Bool("headless", false, "不启动桌面窗口")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
 		return
 	}
-	if *dir == "" {
+	if opts.dir == "" {
 		var err error
-		*dir, err = appdir.Resolve()
+		opts.dir, err = appdir.Resolve()
 		if err != nil {
 			log.Fatal(err)
 		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := run(ctx, *dir, *port); err != nil {
+	if err := run(ctx, opts); err != nil {
 		log.Fatal(err)
 	}
 }
 
-// run 初始化本地状态、启动 HTTP 服务并等待退出。
-func run(ctx context.Context, dir string, port int) error {
-	cfg, err := config.Open(dir)
+// acquireInstance 在读取可写配置与数据库前取得锁；升级重启等待旧进程释放锁。
+func acquireInstance(ctx context.Context, opts startOptions) (*singleinstance.Lock, error) {
+	lock, err := singleinstance.Acquire(opts.dir)
+	if !errors.Is(err, singleinstance.ErrAlreadyRunning) {
+		return lock, err
+	}
+	if !opts.waitInstance {
+		c := config.Default()
+		if b, e := os.ReadFile(filepath.Join(opts.dir, "config.json")); e == nil {
+			_ = json.Unmarshal(b, &c)
+		}
+		wakeCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		defer cancel()
+		return nil, singleinstance.Wake(wakeCtx, fmt.Sprintf("http://127.0.0.1:%d", c.MCP.Port))
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-waitCtx.Done():
+			return nil, waitCtx.Err()
+		case <-ticker.C:
+			lock, err = singleinstance.Acquire(opts.dir)
+			if !errors.Is(err, singleinstance.ErrAlreadyRunning) {
+				return lock, err
+			}
+		}
+	}
+}
+
+// run 初始化本地状态、建立服务连接，再在主线程运行桌面壳。
+func run(ctx context.Context, opts startOptions) error {
+	lock, err := acquireInstance(ctx, opts)
+	if err != nil || lock == nil {
+		return err
+	}
+	defer lock.Close()
+	cfg, err := config.Open(opts.dir)
 	if err != nil {
 		return err
 	}
-	if port != 0 {
-		if err := cfg.Update(func(c *config.Config) error { c.MCP.Port = port; return nil }); err != nil {
-			return err
+	if err := cfg.Update(func(c *config.Config) error {
+		if opts.port != 0 {
+			c.MCP.Port = opts.port
 		}
+		c.MCP.Bind = "127.0.0.1"
+		c.Update.AutoRestart = false
+		if !opts.offline && !opts.headless {
+			if enabled, e := autostart.Enabled(); e == nil {
+				c.UI.AutoStart = enabled
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
 	}
-	db, err := store.Open(dir)
+	db, err := store.Open(opts.dir)
 	if err != nil {
 		return err
 	}
@@ -62,25 +130,54 @@ func run(ctx context.Context, dir string, port int) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	events := gui.NewEvents()
-	api := &gui.API{Config: cfg, Store: db, Events: events}
+	services := app.NewServices(ctx, cfg, events, opts.offline)
+	updates, err := update.NewManager(update.Options{Version: version, DataDir: opts.dir, Config: updateConfig(cfg.Snapshot().Update), OnChange: func(update.Status) { events.Publish("update.changed") }})
+	if err != nil {
+		return err
+	}
+	approvals := app.NewApprovals(func() { events.Publish("approval.changed") })
+	collaboration := &app.Collaboration{Config: cfg, Store: db, Services: services, Approvals: approvals, Notify: func() { events.Publish("topic.updated") }}
+	messenger := app.BridgeMessenger{Collaboration: collaboration}
+	engine := bridge.New(cfg, db, bridge.Options{Messenger: messenger, ApproveReply: messenger.Approve, OnUpdate: func(bridge.Update) { events.Publish("topic.updated") }})
+	defer func() {
+		cancel()
+		services.Stop()
+		stopCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		_ = engine.Close(stopCtx)
+	}()
+	services.OnEvent = func(ctx context.Context, event feishu.Event) error {
+		mentions := make([]string, 0, len(event.Mentions))
+		for _, m := range event.Mentions {
+			mentions = append(mentions, m.ID)
+		}
+		_, err := engine.Handle(ctx, bridge.Event{MessageID: event.MessageID, ThreadID: event.ThreadID, RootMessageID: event.RootMessageID, ChatID: event.ChatID, SenderID: event.SenderID, SenderType: event.SenderType, Content: event.Content, Mentions: mentions, Timestamp: event.Timestamp})
+		return err
+	}
+	mcp := mcpserver.New(collaboration, db, func() { events.Publish("mcp.called") })
+	api := &gui.API{Config: cfg, Store: db, Events: events, MCP: mcp}
 	host := app.NewHTTPHost(api.Handler())
 	defer host.Close()
-	api.Ops.ConfigChanged = func(_ context.Context, old, next config.Config) error {
-		if old.MCP.Port != next.MCP.Port {
-			_, err := host.Listen(next.MCP.Port)
-			return err
-		}
-		return nil
-	}
-	api.Ops.Quit = func(_ context.Context, _, _ bool) error {
-		cancel()
-		return nil
-	}
+	api.Ops = makeOperations(ctx, cancel, opts, cfg, services, updates, host, events, engine)
+	api.Ops.PendingApprovals = func() any { return approvals.List() }
+	api.Ops.DecideApproval = approvals.Decide
 	url, err := host.Listen(cfg.Snapshot().MCP.Port)
 	if err != nil {
 		return err
 	}
 	fmt.Println("Kitchen Pass", version, url)
-	<-ctx.Done()
-	return nil
+	if !opts.offline {
+		go services.Recheck(ctx)
+		services.Restart()
+		go updates.Run(ctx)
+		if version != "dev" {
+			_ = updates.CleanupOld()
+		}
+	}
+	if opts.headless {
+		<-ctx.Done()
+		return nil
+	}
+	go func() { <-ctx.Done(); desktop.Stop() }()
+	return desktop.Run(url, desktopHooks(ctx, cancel, cfg, api, services, updates, host))
 }

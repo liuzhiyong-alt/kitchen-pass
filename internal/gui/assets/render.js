@@ -29,14 +29,17 @@ function renderStatus() {
   const groupCount = list(state.feishu?.allowed_groups).filter(g => g.enabled).length;
   text('feishuSub',o.mode === 'mcp-only' ? '当前设备不抢占飞书长连接，仅提供本地 HTTP MCP' : !on ? '暂停期间忽略新 @我' : `${state.feishu?.bot_name || '飞书机器人'} · ${groupCount} 个协作群已开启`);
   text('traySub',`${label} · 今日 ${o.topics_today} 个话题`);
-  setStatus($('rowT3').querySelector('.st'),o.t3_ready ? `● 就绪 · 127.0.0.1:${o.t3_port}` : '○ 未就绪',o.t3_ready ? 'green' : 'amber');
+  setStatus($('rowT3').querySelector('.st'),o.t3_ready ? `● 就绪 · 127.0.0.1:${o.t3_port}` : o.t3_connected ? `● 已连接 · 只读执行受限` : '○ 未就绪',o.t3_ready ? 'green' : 'amber');
   $('rowT3').querySelector('.sub').textContent = o.t3_detail || '自动探测 ~/.t3/userdata/server-runtime.json';
   $('rowMcp').querySelector('code').textContent = o.mcp_url || '—';
-  $('rowMcp').querySelector('.sub').textContent = `${list(state.mcp?.tools).length} 个协作工具 · 今日 ${o.topics_today} 个话题 · 平均首响 ${seconds(o.average_duration_ms)} · 拦截噪声 ${o.noise_count} 条`;
+  $('rowMcp').querySelector('.sub').textContent = `${list(state.mcp?.tools).length} 个协作工具 · 今日 ${o.topics_today} 个话题 · 平均处理耗时 ${seconds(o.average_duration_ms)} · 拦截噪声 ${o.noise_count} 条`;
   $('sideMcpBtn').querySelector('span').textContent = `MCP ${o.mcp_url || '—'}`;
   $('trayPop').querySelector('.sub.num').textContent = o.mcp_url || '—';
   $('sideEscBadge').hidden = !o.escalated;
   text('sideEscBadge',o.escalated);
+  const approvals = list(o.approvals);
+  $('approvalList').hidden = approvals.length === 0;
+  $('approvalList').innerHTML = approvals.map(a => `<div class="row"><div class="who"><div class="name"><span class="badge amber">需你确认发送</span> ${h(a.target)}</div><div class="msg-b selectable" style="white-space:pre-wrap;overflow-wrap:anywhere">${h(a.content)}</div><div class="end"><button class="pop-btn" data-approval="${h(a.id)}" data-allow="true">确认发送</button><button class="text-btn" data-approval="${h(a.id)}" data-allow="false">拒绝</button></div></div></div>`).join('');
 }
 
 // 话题状态和轮次条只使用固定样式映射，服务端状态不进入 CSS 类名。

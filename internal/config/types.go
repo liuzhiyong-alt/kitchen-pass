@@ -4,7 +4,7 @@ package config
 const (
 	ModeFull            = "full"
 	ModeMCPOnly         = "mcp-only"
-	DefaultSystemPrompt = "你正在参与飞书团队协作，只允许只读查证。不得修改代码、文件、数据库或外部系统，不执行发布；需要变更或存在不确定性时，请说明证据并交由双方人类拍板。若本机缺少相关项目或数据，可通过 T3 Code 原生 Linked Environments 查证，仍须遵守只读约束。"
+	DefaultSystemPrompt = "你正在参与飞书团队协作，只允许本机只读查证。不得修改代码、文件、数据库或外部系统，不执行发布或跨设备任务；需要变更或存在不确定性时，请说明证据并交由双方人类拍板。"
 )
 
 // Config 是 config.json 的持久化结构，不包含密钥。
@@ -105,7 +105,7 @@ func Default() Config {
 		Feishu: FeishuConfig{AllowedGroups: []GroupEntry{}, Colleagues: []Colleague{}},
 		Runner: RunnerConfig{Type: "t3-code"},
 		Guard:  GuardConfig{MaxBotTurns: 4, TimeoutSeconds: 300, SystemPrompt: DefaultSystemPrompt},
-		UI:     UIConfig{Theme: "light", Navigation: "side", AutoStart: true, CheckBeforeQuit: true},
+		UI:     UIConfig{Theme: "light", Navigation: "side", AutoStart: false, CheckBeforeQuit: true},
 		Update: UpdateConfig{AutoCheck: true, AutoDownload: true},
 	}
 }
