@@ -1,0 +1,9 @@
+[tools]
+go = "1.26.10"
+node = "24.23.0"
+
+[tasks.test]
+run = "go test ./..."
+
+[tasks.build]
+run = "go build ./..."
