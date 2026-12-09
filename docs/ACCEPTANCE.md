@@ -47,6 +47,7 @@ mise exec -- node scripts/native-smoke.mjs dist/kitchen-pass-native-smoke.exe do
 | Windows Wails WebView2 五页、主题持久化、真实审批卡片与拒绝、二次启动唤醒 | VERIFIED | `scripts/native-smoke.mjs`、[原生截图](evidence/native/)；离线测试数据 |
 | Windows 关窗驻留、呼出、正常退出 | VERIFIED | `internal/desktop/smoke/main.go`；实际 WebView2 窗口 |
 | Windows 发布构建 0.1.0 与离线烟测 | VERIFIED | `dist/kitchen-pass-windows-amd64.exe`（本地生成，不入 Git） |
+| GitHub Release 工作流 | INCONCLUSIVE | 配置从 `mise.toml` 安装 Go/Node，并运行 Go、vet、Windows Chromium 和 Feed 测试；未推送标签或执行流水线 |
 | Windows ARM64 原生编译、macOS ARM64 headless 交叉编译 | VERIFIED | `GOOS=windows GOARCH=arm64 CGO_ENABLED=0 mise exec -- go build -o <temp.exe> .`；`GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 mise exec -- go build -tags headless -o <temp> .` |
 | Mac 原生界面、签名及安装包热更新实机 | INCONCLUSIVE | 当前运行环境只有 Windows；不将交叉编译等同实机确认 |
 | 真实飞书应用凭证、群权限、文档接入、Bot 对话 | INCONCLUSIVE | 未取得专门的联调应用和群授权；没有发送真实消息 |

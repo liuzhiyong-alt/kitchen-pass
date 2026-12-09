@@ -56,3 +56,14 @@ go: -race requires cgo; enable cgo by setting CGO_ENABLED=1
 === Cross compilation ===
 Windows ARM64 native build: PASS
 macOS ARM64 headless build: PASS
+
+=== UI 通知偏好与设置子页面回归 ===
+✔ 五页真实浏览器交互、SSE、失败反馈及凭证脱敏 (4462.6288ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4578.4094

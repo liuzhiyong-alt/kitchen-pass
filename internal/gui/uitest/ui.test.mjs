@@ -137,6 +137,8 @@ test('五页真实浏览器交互、SSE、失败反馈及凭证脱敏', {timeout
   await setInput('#mcpPort','19100');await waitText('#toast','MCP 端口已更新');assert.equal(mcp.port,19100);await screenshot('04-mcp');
   await view('settings');await click('#maxTurnsSeg [data-turns="6"]');await until(async()=>await evaluate('document.querySelector("#maxTurnsSeg button.on").dataset.turns')==='6','护栏保存');assert.equal(settings.guard.max_bot_turns,6);
   await click('#themeSeg [data-th="dark"]');await until(async()=>await evaluate('document.documentElement.dataset.theme')==='dark','主题保存');
+  await click('#settingsSubNav [data-set-tab="general"]'); await click('#swNotify'); await until(async()=>settings.ui.notifications===true,'桌面通知偏好保存');
+  await click('#settingsSubNav [data-set-tab="update"]');
   await click('#updateCheck');await waitText('#updateState','发现新版本');await waitText('#updateVersion','1.1.0');
   update.status='downloading';update.progress=42;emit('update.changed');await waitText('#updateState','42%');
   update.status='ready';emit('update.changed');await waitText('#updateState','等待安装');

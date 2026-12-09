@@ -23,20 +23,20 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.10'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24.23.0'
-      - name: Verify updater and feed generation
+      - uses: jdx/mise-action@v2
+      - name: Verify Go and release feed
         shell: bash
         run: |
-          go test ./internal/update/...
-          node --test build/release.test.mjs
+          mise exec -- go test ./...
+          mise exec -- go vet ./...
+          mise exec -- node --test build/release.test.mjs
+      - name: Verify browser UI on Windows
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: mise exec -- node --test internal/gui/uitest/ui.test.mjs
       - name: Native release build
         shell: bash
-        run: node build/release.mjs build '${{ matrix.platform }}' '${{ matrix.arch }}' "$GITHUB_REF_NAME"
+        run: mise exec -- node build/release.mjs build '${{ matrix.platform }}' '${{ matrix.arch }}' "$GITHUB_REF_NAME"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
@@ -50,9 +50,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24.23.0'
+      - uses: jdx/mise-action@v2
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -62,7 +60,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > dist/release-notes.md
-          node build/release.mjs feed dist "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" dist/release-notes.md
+          mise exec -- node build/release.mjs feed dist "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" dist/release-notes.md
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
