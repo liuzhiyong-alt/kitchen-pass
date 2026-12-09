@@ -173,7 +173,11 @@ function bindMcp() {
   $('mcpPort').addEventListener('change',async () => {
     const port = Number(value('mcpPort'));
     if (!Number.isInteger(port) || port < 1 || port > 65535) { showToast('端口必须为 1–65535'); renderMcp(); return; }
-    if (state.mcp && !await mutate('mcp/config','PUT',{bind:state.mcp.bind,port},['mcp','overview','settings'],'MCP 端口已更新')) renderMcp();
+    if (!state.mcp || port === state.mcp.port) return;
+    try {
+      await request('mcp/config','PUT',{bind:state.mcp.bind,port});
+      location.replace(`http://127.0.0.1:${port}/`);
+    } catch (error) { showToast(`端口更新失败：${error.message}`); renderMcp(); }
   });
 }
 

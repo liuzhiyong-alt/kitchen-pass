@@ -14,11 +14,12 @@ import (
 
 // Health 表示已探测的服务状态，不把配置完成误当作在线。
 type Health struct {
-	FeishuConnected bool  `json:"feishu_connected"`
-	T3Ready         bool  `json:"t3_ready"`
-	T3Port          int   `json:"t3_port"`
-	NoiseCount      int64 `json:"noise_count"`
-	Active          int   `json:"active"`
+	FeishuConnected bool   `json:"feishu_connected"`
+	T3Ready         bool   `json:"t3_ready"`
+	T3Port          int    `json:"t3_port"`
+	T3Detail        string `json:"t3_detail"`
+	NoiseCount      int64  `json:"noise_count"`
+	Active          int    `json:"active"`
 }
 
 // Operations 将真实外部服务与桌面生命周期连接到 HTTP 接口。

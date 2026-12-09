@@ -30,7 +30,7 @@ function renderStatus() {
   text('feishuSub',o.mode === 'mcp-only' ? '当前设备不抢占飞书长连接，仅提供本地 HTTP MCP' : !on ? '暂停期间忽略新 @我' : `${state.feishu?.bot_name || '飞书机器人'} · ${groupCount} 个协作群已开启`);
   text('traySub',`${label} · 今日 ${o.topics_today} 个话题`);
   setStatus($('rowT3').querySelector('.st'),o.t3_ready ? `● 就绪 · 127.0.0.1:${o.t3_port}` : '○ 未就绪',o.t3_ready ? 'green' : 'amber');
-  $('rowT3').querySelector('.sub').textContent = '自动探测 ~/.t3/serverRuntimeState';
+  $('rowT3').querySelector('.sub').textContent = o.t3_detail || '自动探测 ~/.t3/userdata/server-runtime.json';
   $('rowMcp').querySelector('code').textContent = o.mcp_url || '—';
   $('rowMcp').querySelector('.sub').textContent = `${list(state.mcp?.tools).length} 个协作工具 · 今日 ${o.topics_today} 个话题 · 平均首响 ${seconds(o.average_duration_ms)} · 拦截噪声 ${o.noise_count} 条`;
   $('sideMcpBtn').querySelector('span').textContent = `MCP ${o.mcp_url || '—'}`;
@@ -140,7 +140,7 @@ function renderSettings() {
 function renderUpdate() {
   const u = state.update;
   if (!u) return;
-  const labels = {checking:'正在检查',latest:'已是最新版本',found:'发现新版本',downloading:'下载中',ready:'等待安装',error:'更新失败'};
+  const labels = {source:'开发构建，不检查更新',idle:'等待检查',checking:'正在检查',latest:'已是最新版本',found:'发现新版本',downloading:'下载中',ready:'等待安装',waiting:'等待任务完成',available:'可手动更新',error:'更新失败'};
   const status = u.status;
   text('updateVersion',`版本 ${u.current_version || '—'}${u.new_version ? ` → ${u.new_version}` : ''}`);
   const label = Object.hasOwn(labels,status) ? labels[status] : '未知状态';
