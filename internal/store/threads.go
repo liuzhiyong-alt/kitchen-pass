@@ -1,0 +1,129 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+)
+
+const threadColumns = "feishu_thread_id, chat_id, chat_name, root_message_id, topic_title, participants_summary, t3_thread_id, consecutive_bot_turns, last_duration_ms, status, created_at, updated_at"
+
+// UpsertThread 写入完整话题状态，更新时保留最初创建时间。
+func (s *Store) UpsertThread(ctx context.Context, t ThreadMapping) error {
+	if t.FeishuThreadID == "" || t.ChatID == "" || t.RootMessageID == "" {
+		return fmt.Errorf("话题、群和根消息 ID 不能为空")
+	}
+	if t.Status == "" {
+		t.Status = StatusActive
+	}
+	if !validStatus(t.Status) || t.ConsecutiveBotTurns < 0 || t.LastDurationMS < 0 {
+		return fmt.Errorf("无效的话题状态、轮次或耗时")
+	}
+	t.CreatedAt = timestamp(t.CreatedAt)
+	t.UpdatedAt = timestamp(t.UpdatedAt)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO thread_mappings (`+threadColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ ON CONFLICT(feishu_thread_id) DO UPDATE SET chat_id=excluded.chat_id, chat_name=excluded.chat_name,
+ root_message_id=excluded.root_message_id, topic_title=excluded.topic_title, participants_summary=excluded.participants_summary,
+ t3_thread_id=excluded.t3_thread_id, consecutive_bot_turns=excluded.consecutive_bot_turns,
+ last_duration_ms=excluded.last_duration_ms, status=excluded.status, updated_at=excluded.updated_at`,
+		t.FeishuThreadID, t.ChatID, t.ChatName, t.RootMessageID, t.TopicTitle, t.ParticipantsSummary, t.T3ThreadID,
+		t.ConsecutiveBotTurns, t.LastDurationMS, t.Status, t.CreatedAt, t.UpdatedAt)
+	return err
+}
+
+// GetThread 按飞书话题 ID 查找，找不到时返回 ErrNotFound。
+func (s *Store) GetThread(ctx context.Context, id string) (ThreadMapping, error) {
+	return scanThread(s.db.QueryRowContext(ctx, "SELECT "+threadColumns+" FROM thread_mappings WHERE feishu_thread_id=?", id))
+}
+
+// ListThreads 按状态、群 ID、标题或参与者搜索，并支持轮次或耗时排序。
+func (s *Store) ListThreads(ctx context.Context, f TopicFilter) ([]ThreadMapping, error) {
+	query := "SELECT " + threadColumns + " FROM thread_mappings WHERE 1=1"
+	var args []any
+	if f.Status != "" {
+		if !validStatus(f.Status) {
+			return nil, fmt.Errorf("无效的话题过滤状态: %q", f.Status)
+		}
+		query += " AND status=?"
+		args = append(args, f.Status)
+	}
+	if f.Group != "" {
+		query += " AND chat_id=?"
+		args = append(args, f.Group)
+	}
+	if f.Q != "" {
+		query += " AND (instr(topic_title, ?) > 0 OR instr(participants_summary, ?) > 0 OR instr(chat_name, ?) > 0)"
+		args = append(args, f.Q, f.Q, f.Q)
+	}
+	// 排序列和方向仅允许固定值，不能直接拼接用户输入。
+	order := "updated_at"
+	switch f.Sort {
+	case "", "updated":
+	case "turns":
+		order = "consecutive_bot_turns"
+	case "duration":
+		order = "last_duration_ms"
+	default:
+		return nil, fmt.Errorf("无效的排序字段: %q", f.Sort)
+	}
+	dir := "DESC"
+	switch strings.ToLower(f.Dir) {
+	case "", "desc":
+	case "asc":
+		dir = "ASC"
+	default:
+		return nil, fmt.Errorf("无效的排序方向: %q", f.Dir)
+	}
+	rows, err := s.db.QueryContext(ctx, query+" ORDER BY "+order+" "+dir+", feishu_thread_id ASC", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []ThreadMapping{}
+	for rows.Next() {
+		item, err := scanThread(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, item)
+	}
+	return result, rows.Err()
+}
+
+// ResetTurns 将 Bot 轮次归零并恢复话题 active 状态。
+func (s *Store) ResetTurns(ctx context.Context, id string) error {
+	return updateThread(s.db.ExecContext(ctx, "UPDATE thread_mappings SET consecutive_bot_turns=0, status=?, updated_at=? WHERE feishu_thread_id=?", StatusActive, timestamp(0), id))
+}
+
+// SetPaused 显式设置或解除话题暂停，避免 HTTP 请求重试导致反复切换。
+func (s *Store) SetPaused(ctx context.Context, id string, paused bool) error {
+	status := StatusActive
+	if paused {
+		status = StatusPaused
+	}
+	return updateThread(s.db.ExecContext(ctx, "UPDATE thread_mappings SET status=?, updated_at=? WHERE feishu_thread_id=?", status, timestamp(0), id))
+}
+
+// updateThread 将未匹配到话题的更新统一转换成 ErrNotFound。
+func updateThread(result sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// scanThread 同时适配单行和多行查询，保持字段顺序一致。
+func scanThread(row interface{ Scan(...any) error }) (ThreadMapping, error) {
+	var t ThreadMapping
+	err := row.Scan(&t.FeishuThreadID, &t.ChatID, &t.ChatName, &t.RootMessageID, &t.TopicTitle, &t.ParticipantsSummary,
+		&t.T3ThreadID, &t.ConsecutiveBotTurns, &t.LastDurationMS, &t.Status, &t.CreatedAt, &t.UpdatedAt)
+	return t, err
+}
