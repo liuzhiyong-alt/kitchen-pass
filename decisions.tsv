@@ -46,3 +46,4 @@ ts	phase	decision	why	evidence	result
 2026-12-20T19:09:03+0800	route	仅受监督续聊可选择移交，同项目独立会话承接	普通子任务不能成为任意消息目标，主控指令曾被执行会话重复	internal/app/processing_test.go TestIsolatedHandoff,docs/evidence/routing-20261220.txt	拆开模板与原始问题后两次通过
 2026-12-20T19:09:03+0800	verify	分别核验并行、消息归属、导入和桌面反馈	避免用启动顺序或模拟名单代替真实送达证明	docs/evidence/routing-20261220.txt	15 包竞态、46 项 Node、隔离 T3 与 Mac 目录检查通过
 2026-12-20T19:21:35+0800	fix	新会话启动请求直接携带图片，改权清除移交，目录保留已返回目标	跨厂商审查指出首图无法启动及过期选项，隔离 T3 已复现	docs/evidence/routing-20261220.txt	真实 T3 首图和移交识别通过，补测恢复、二次移交与超时，最新 47 项 Node 全通过
+2026-12-20T19:23:30+0800	verify	核验 3069f3c 对应双端安装与恢复路径	防止用首次安装替代最终版本回归	docs/evidence/routing-20261220.txt	两端已更新，Mac 重点场景随机顺序竞态 10 次通过，未外发、未发布

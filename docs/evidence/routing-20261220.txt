@@ -174,3 +174,15 @@ codesign --verify --strict OK
 --- PASS: TestIsolatedBridge (29.39s)
 PASS
 ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	44.498s
+
+最终增量实机回报（Windows 测试实例，远端执行摘要）
+src-verified → src-routing 27 个文件 → src-edge 8 个文件
+最终增量 tar.xz SHA256 22cab795405b972217a85f26642e9655f2ca86ce41424568d0ed8d3a51cf817e
+同源 desktop_evidence 原生冒烟退出 0。正式构建 PID 7924，18900 单例。
+31 个项目、30 个模型，无目录警告。配置、凭证、便携标记哈希不变。群、监听、自动处理和信任关闭。
+Mac 签名应用与安装前签名副本 cmp 一致，裸程序与待安装裸程序 cmp 一致。
+go test -count=1 -tags headless ./... 通过 15 个包。
+go test -count=10 -race -shuffle=on -run '^Test(TopicRouting|HandoffRestrictions|HandoffRestore|DispatchUnknown|AgentImportGroup|AgentImportSelection)$' ./internal/{app,bridge,gui}
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	8.301s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/bridge	3.837s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/gui	2.666s
