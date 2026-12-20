@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/config"
@@ -23,6 +24,7 @@ const (
 
 // preparedTurn 保存本轮执行所需的状态快照。
 type preparedTurn struct {
+	release     func()
 	resumeRunID string
 	appID       string
 	processing  config.Processing
@@ -53,6 +55,13 @@ func (b *Bridge) work(id string, worker *topicWorker) {
 			b.mu.Unlock()
 			return
 		}
+		// 固定会话在领取前排队。等待期间保留持久收件，不消耗新任务的执行时间。
+		release := b.waitFixed(id, worker)
+		if b.closed {
+			release()
+			b.mu.Unlock()
+			continue
+		}
 		item := worker.queue[0]
 		worker.queue[0] = queuedEvent{}
 		worker.queue = worker.queue[1:]
@@ -65,6 +74,7 @@ func (b *Bridge) work(id string, worker *topicWorker) {
 		worker.cancel = cancel
 		revision := worker.revision
 		turn, err := b.prepare(cfg, item)
+		turn.release = release
 		worker.running = err == nil && turn.action == runTurn
 		b.mu.Unlock()
 
@@ -82,7 +92,34 @@ func (b *Bridge) work(id string, worker *topicWorker) {
 			b.mu.Unlock()
 			b.emit(id, err)
 		}
+		release()
 		cancel()
+	}
+}
+
+// waitFixed 进入和返回时持有 b.mu。排队时只释放锁，不移除队首，暂停或退出仍可取消。
+func (b *Bridge) waitFixed(id string, w *topicWorker) func() {
+	item := w.queue[0]
+	noop := func() {}
+	if !item.binding.Enabled || !item.binding.Fixed() || item.skip || item.recordOnly || item.event.Terminal {
+		return noop
+	}
+	if item.binding.Handoff {
+		topic, err := b.store.GetThread(b.ctx, id)
+		if err == nil && topic.T3ThreadID != "" && topic.T3ThreadID != item.binding.ThreadID {
+			return noop
+		}
+	}
+	ctx, cancel := context.WithCancel(b.ctx)
+	w.cancel = cancel
+	b.mu.Unlock()
+	defer b.mu.Lock()
+	defer cancel()
+	select {
+	case b.fixed <- struct{}{}:
+		return sync.OnceFunc(func() { <-b.fixed })
+	case <-ctx.Done():
+		return noop
 	}
 }
 
@@ -93,7 +130,7 @@ func (b *Bridge) prepare(cfg config.Config, item queuedEvent) (preparedTurn, err
 		if item.skip || b.closed {
 			return preparedTurn{}, nil
 		}
-		return preparedTurn{resumeRunID: item.resume.T3RunID, topic: *item.resume, processing: item.binding, appID: item.appID, action: runTurn}, nil
+		return preparedTurn{guidance: cfg.Guard.SystemPrompt, resumeRunID: item.resume.T3RunID, topic: *item.resume, processing: item.binding, appID: item.appID, action: runTurn}, nil
 	}
 	// 配置可能在排队期间变更，不再授权的事件不能进入执行。
 	result := filter(cfg, event)
@@ -232,10 +269,17 @@ func (b *Bridge) execute(ctx context.Context, turn preparedTurn, event Event) tu
 			return turnResult{err: errors.New("协作授权已变更")}
 		}
 		// 仅传递用户配置的模板，授权由目标后端决定。
-		response, err := b.opts.Runner.RunTurn(ctx, TurnRequest{ResumeRunID: turn.resumeRunID, Progress: func(res TurnResponse, waiting bool) error {
+		response, err := b.opts.Runner.RunTurn(ctx, TurnRequest{BeginHandoff: func() error {
+			if err := b.beginHandoff(ctx, turn, event); err != nil {
+				return err
+			}
+			turn.release()
+			return nil
+		}, ResumeRunID: turn.resumeRunID, Progress: func(res TurnResponse, waiting bool) error {
 			return b.progress(ctx, turn, event, res, waiting)
 		}, Processing: turn.processing, AppID: turn.appID, Topic: turn.topic, Event: event, History: history, ExternalHistory: external,
 			AdditionalGuidance: turn.guidance})
+		turn.release()
 		result.waiting = response.Waiting
 		result.binding, result.runID, result.localThreadID = response.Binding, response.RunID, response.LocalThreadID
 		if err != nil {

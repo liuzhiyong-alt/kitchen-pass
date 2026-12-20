@@ -21,6 +21,7 @@ type Bridge struct {
 
 	mu      sync.Mutex
 	workers map[string]*topicWorker
+	fixed   chan struct{}
 	idle    chan struct{}
 	closed  bool
 	noise   uint64
@@ -50,7 +51,7 @@ func New(cfg *config.Manager, db *store.Store, opts Options) *Bridge {
 	ctx, cancel := context.WithCancel(context.Background())
 	idle := make(chan struct{})
 	close(idle)
-	return &Bridge{cfg: cfg, store: db, opts: opts, ctx: ctx, cancel: cancel, workers: make(map[string]*topicWorker), idle: idle}
+	return &Bridge{fixed: make(chan struct{}, 1), cfg: cfg, store: db, opts: opts, ctx: ctx, cancel: cancel, workers: make(map[string]*topicWorker), idle: idle}
 }
 
 // Handle 完成准入和原子去重后立即入队，不等待执行、审批或消息发送。

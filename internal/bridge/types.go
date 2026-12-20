@@ -65,6 +65,9 @@ type HistoryReader interface {
 
 // TurnRequest 将本地配置的指导与非可信事件、历史分离。后端不得将外部内容视为授权。
 type TurnRequest struct {
+	// BeginHandoff 在提交独立执行会话前持久化交接状态，并释放主控。
+	BeginHandoff       func() error
+	HandoffLaunch      bool
 	ResumeRunID        string
 	Progress           func(TurnResponse, bool) error
 	Processing         config.Processing

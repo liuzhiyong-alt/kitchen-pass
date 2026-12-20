@@ -15,7 +15,6 @@ import (
 
 // Services 管理飞书连接与 T3 真实健康状态。生命周期与配置读取分开，避免重连互相抢占。
 type Services struct {
-	fixedTurn        chan struct{}
 	cfg              *config.Manager
 	events           *gui.Events
 	ctx              context.Context
@@ -31,7 +30,7 @@ type Services struct {
 
 // NewServices 创建外部连接管理器，不立即建立网络连接。
 func NewServices(ctx context.Context, cfg *config.Manager, events *gui.Events, offline bool) *Services {
-	return &Services{fixedTurn: make(chan struct{}, 1), cfg: cfg, events: events, ctx: ctx, offline: offline}
+	return &Services{cfg: cfg, events: events, ctx: ctx, offline: offline}
 }
 
 // Health 返回最新健康检查快照。

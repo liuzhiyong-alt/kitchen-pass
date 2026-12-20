@@ -93,3 +93,24 @@ func (b *Bridge) RestorePending(ctx context.Context) error {
 	}
 	return b.restoreInbox(ctx, cfg)
 }
+
+// beginHandoff 将主控已结束与执行会话尚未取得编号之间的窗口记为提交中。
+// 若此时中断，恢复时要求核对，不能重新消费主控输出而再次创建会话。
+func (b *Bridge) beginHandoff(ctx context.Context, turn preparedTurn, e Event) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	cfg := b.cfg.Snapshot()
+	if b.closed || ctx.Err() != nil || !turn.processing.Handoff || cfg.Processing != turn.processing || filter(cfg, e) != Accepted || b.cfg.Secrets().AppID != turn.appID {
+		return errors.New("话题移交已取消或配置已变化")
+	}
+	t, err := b.store.GetThread(ctx, e.ThreadID)
+	if err != nil {
+		return err
+	}
+	if t.Status != store.StatusActive || t.T3ThreadID != turn.processing.ThreadID || t.T3RunID == "" || t.T3Pending == "" {
+		return errors.New("话题已变化，停止移交")
+	}
+	t.T3Pending = dispatching
+	t.T3RunID = ""
+	return b.store.UpsertThread(ctx, t)
+}

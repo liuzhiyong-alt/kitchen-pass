@@ -7,6 +7,8 @@ import (
 
 // Processing 保存单个飞书应用的 T3 目标。提示词沿用 Guard 中的持久字段。
 type Processing struct {
+	// 省略关闭值，兼容已有会话与队列的绑定摘要。
+	Handoff     bool   `json:"handoff,omitempty"`
 	Enabled     bool   `json:"enabled"`
 	Strategy    string `json:"strategy"`
 	ProjectID   string `json:"project_id"`
@@ -25,6 +27,9 @@ func (p Processing) Fixed() bool { return p.Strategy == "continue" || p.Strategy
 func (p Processing) Validate() error {
 	if strings.TrimSpace(p.ProjectID) == "" {
 		return errors.New("请选择 T3 项目")
+	}
+	if p.Handoff && (p.Strategy != "continue" || p.RuntimeMode != "approval-required") {
+		return errors.New("话题移交只支持在受监督会话中继续对话")
 	}
 	if p.Fixed() {
 		if strings.TrimSpace(p.ThreadID) == "" {
