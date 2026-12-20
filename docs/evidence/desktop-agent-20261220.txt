@@ -1,0 +1,79 @@
+验证代码 079aa36
+Kitchen Pass · 本机回归（脱敏）
+2026-12-20T18:24:22+0800
+go test -race -count=1 ./...
+ok  	github.com/liuzhiyong-alt/kitchen-pass	1.589s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/build/icons	5.890s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	4.368s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/appdir	2.383s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/autostart	4.965s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/bridge	7.272s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/config	2.145s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/desktop	5.586s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/feishu	3.567s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/gui	5.181s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/mcpserver	5.581s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/runner	6.730s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/singleinstance	6.060s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/store	4.178s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/update	6.122s
+go vet ./... exit 0
+--- PASS: TestCompletionLifecycle (0.04s)
+--- PASS: TestFeedbackWithoutProcessing (0.02s)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/bridge	0.517s
+--- PASS: TestAgentMemberRoundTrip (0.05s)
+--- PASS: TestAgentMemberBatch (0.02s)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/gui	1.811s
+--- PASS: TestLegacyFeedback (0.01s)
+--- PASS: TestFinishRetry (0.00s)
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/store	1.247s
+codesign --verify --strict Kitchen Pass.app exit 0
+KitchenPass.icns identical
+macOS executable backup OK
+SQLite backup quick_check ok
+{'id': 'str:12', 'name': 'str:3', 'aliases': 'list:2', 'bot_open_id': 'str:0', 'user_open_id': 'str:35', 'bot_name': 'str:0'}
+kitchen_preview_config · 各行依次为参数、RPC 错误、工具错误、是否会发生变更
+processing None None True
+groups None None True
+prompt None None True
+max_bot_turns None None True
+members None None False
+batch None None True
+no change True
+members unchanged: True
+101 rounds {'rpc_error': -32602}
+启动约 3 秒时 T3, Feishu True False
+macOS T3/Feishu True True kitchen_apply_config 6 -> 7
+applied True isError False guard 7
+macOS T3/Feishu True True kitchen_apply_config 7 -> 6
+applied True isError False guard 6
+macOS T3/Feishu True True kitchen_apply_config 6 -> 8
+applied False isError True guard 6
+config.json: OK
+KITCHEN_PASS_TEST_EXE=kitchen-pass-windows-amd64.exe go test -v -count=1 ./build/icons
+=== RUN   TestWindowsIcon
+--- PASS: TestWindowsIcon (0.00s)
+=== RUN   TestMacIcon
+--- PASS: TestMacIcon (0.00s)
+PASS
+ok  	github.com/liuzhiyong-alt/kitchen-pass/build/icons	0.421s
+ℹ tests 44
+ℹ suites 0
+ℹ pass 44
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 28752.322833
+HTTP 200 /
+HTTP 200 /api/overview
+HTTP 200 /api/topics
+HTTP 200 /api/feishu
+HTTP 200 /api/mcp/status
+HTTP 200 /api/settings
+HTTP 200 /api/update/status
+MCP 初始化、11 项工具发现、配置预览及无界面写入拒绝、通讯录读取通过
+MCP 外发请求需本地确认，拒绝后未发送
+HTTP 200 /api/mcp/status
+实际监听端口切换通过
+应用退出状态 0
