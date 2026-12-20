@@ -79,7 +79,23 @@ try{
  const rejected=rpc('tools/call',{name:'feishu_ask_colleague',arguments:{colleagues:['测试同事'],title:'仅离线验收',question:'此消息不会发送',chat_id:'oc_test'}},2);
  await until(()=>evaluate('!document.querySelector("#approvalPill").hidden && /1/.test(document.querySelector("#approvalPill").textContent)'),'非总览审批持久入口');await shot('11-approval-global');
  await evaluate('document.querySelector("#approvalPill").click()');await until(()=>evaluate('!document.querySelector("#view-overview").hidden && document.getElementById("approvalList").textContent.includes("此消息不会发送")'),'审批卡片实际显示');await shot('07-approval');
- await evaluate('document.querySelector(\'[data-allow="false"]\').click()');await until(()=>evaluate('document.getElementById("approvalList").hidden && document.getElementById("approvalPill").hidden'),'审批拒绝');assert.equal((await rejected).result.isError,true);console.log('UI-16 PASS：WebView2 非总览真实审批持久入口、跳转和拒绝通过');
+ // 同一面板还展示历史回执，拒绝后核对原请求已离开队列且无法重试。
+ const approvalID=await evaluate(`document.querySelector('[data-allow="false"]').dataset.approval`);
+ await evaluate(`document.querySelector('[data-allow="false"]').click()`);
+ await until(()=>evaluate(`document.getElementById("approvalPill").hidden &&
+   !document.querySelector("#approvalList [data-approval]") &&
+   !document.getElementById("approvalList").hidden &&
+   document.getElementById("approvalList").textContent.includes(${JSON.stringify('发送 #'+approvalID.slice(-6)+' · 已拒绝')})`),'审批拒绝与对应回执');
+ assert.equal((await rejected).result.isError,true);
+ const overview=await (await fetch(base+'/api/overview')).json();
+ assert.equal(overview.pending,0);
+ assert.equal(overview.approvals?.length??0,0);
+ assert.equal(overview.approval_results.length,1);
+ const [receipt]=overview.approval_results;
+ assert.equal(receipt.id,approvalID);
+ assert.equal(receipt.status,'rejected');
+ assert.equal(receipt.retryable,false);
+ console.log('UI-16 PASS：WebView2 审批跳转、拒绝、清空待办及同一编号不可重试的回执通过');
  assert.equal(errors.length,0,JSON.stringify(errors));
  const quit=await fetch(base+'/api/app/quit',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});assert.equal(quit.status,200);const [code]=await Promise.race([exit,delay(10000).then(()=>{throw new Error('退出超时');})]);assert.equal(code,0);console.log('真实 Wails 应用退出状态 0');
 }finally{clearTimeout(timeout);socket?.close();if(child.exitCode===null){child.kill();await exit;}await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100}).catch(()=>{});}

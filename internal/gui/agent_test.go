@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -165,5 +166,33 @@ func TestAgentMemberRoundTrip(t *testing.T) {
 	res, err := a.AgentConfigure(t.Context(), patch, true)
 	if err != nil || res.(map[string]any)["changed"] != false {
 		t.Fatal("原样回填不应要求确认", err)
+	}
+}
+
+// TestAgentMemberBatch 验证协议允许的整批新增成员仅确认一次，每人获得独立标识。
+func TestAgentMemberBatch(t *testing.T) {
+	a := agentFixture(t)
+	var p mcpserver.AgentPatch
+	for i := range 50 {
+		name := fmt.Sprintf("成员%d", i)
+		p.Members = append(p.Members, config.Colleague{Name: name, UserOpenID: name})
+	}
+	calls := 0
+	a.Confirm = func(context.Context, string) bool { calls++; return true }
+	if _, err := a.AgentConfigure(t.Context(), p, false); err != nil || calls != 0 {
+		t.Fatal(err)
+	}
+	if _, err := a.AgentConfigure(t.Context(), p, true); err != nil || calls != 1 {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, m := range a.Config.Snapshot().Feishu.Colleagues {
+		if m.ID == "" || seen[m.ID] {
+			t.Fatal("成员标识为空或重复")
+		}
+		seen[m.ID] = true
+	}
+	if len(seen) != len(p.Members) {
+		t.Fatal("成员未完整写入")
 	}
 }

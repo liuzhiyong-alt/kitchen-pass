@@ -2,11 +2,11 @@ package gui
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"sync"
 	"time"
 
@@ -409,7 +409,7 @@ func (a *API) show(w http.ResponseWriter, r *http.Request) {
 }
 
 // memberID 给新成员生成稳定的本地唯一标识。
-func memberID() string { return strconv.FormatInt(time.Now().UnixNano(), 36) }
+func memberID() string { return rand.Text() }
 
 // doneTopic 接收显式目标状态，避免重复请求反复切换。
 func (a *API) doneTopic(w http.ResponseWriter, r *http.Request) {

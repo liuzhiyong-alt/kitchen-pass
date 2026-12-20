@@ -119,8 +119,11 @@ func (b *Bridge) prepare(cfg config.Config, item queuedEvent) (preparedTurn, err
 	}
 
 	// 入队后换绑或暂停时只保留入站记录，防止旧问题进入新目标。
-	if b.opts.Runner != nil && b.opts.Runner.Capabilities().NativeT3 && (!cfg.Processing.Enabled || item.binding != cfg.Processing || item.appID != b.cfg.Secrets().AppID) {
-		item.skip = true
+	// 仅监听时仍需收取 MCP 话题的终止反馈。换绑和已取消的队列仍受原限制。
+	terminal := event.SenderType == "app" && event.Terminal
+	if b.opts.Runner != nil && b.opts.Runner.Capabilities().NativeT3 {
+		changed := item.binding != cfg.Processing || item.appID != b.cfg.Secrets().AppID
+		item.skip = item.skip || changed || (!cfg.Processing.Enabled && !terminal)
 	}
 	action := nextAction(&topic, item, cfg.Guard.MaxBotTurns)
 	// 领取与执行编号之间若中断，不能将上一轮编号当成本轮，也不能静默丢失。

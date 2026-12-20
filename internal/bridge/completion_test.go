@@ -60,3 +60,26 @@ func TestCompletionLifecycle(t *testing.T) {
 	idle(t, b)
 	check(store.StatusError)
 }
+
+// TestFeedbackWithoutProcessing 验证仅监听的 MCP 发起方能收到反馈并结束话题，不执行 T3。
+func TestFeedbackWithoutProcessing(t *testing.T) {
+	r := safeRunner()
+	r.caps.NativeT3 = true
+	b, cfg, db := fixture(t, bridge.Options{Runner: r})
+	if cfg.Snapshot().Processing.Enabled {
+		t.Fatal("应关闭自动处理")
+	}
+	handle(t, b, event("in", "topic", "app"), bridge.Accepted)
+	idle(t, b)
+	if thread(t, db, "topic").Status != store.StatusActive {
+		t.Fatal("普通消息应保持等待")
+	}
+	end := event("feedback", "topic", "app")
+	end.Terminal = true
+	end.Content = "【反馈】请查收"
+	handle(t, b, end, bridge.Accepted)
+	idle(t, b)
+	if got := thread(t, db, "topic").Status; got != store.StatusDone || r.calls.Load() != 0 {
+		t.Fatalf("状态 %s，执行次数 %d", got, r.calls.Load())
+	}
+}
