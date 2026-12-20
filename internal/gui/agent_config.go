@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/config"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/mcpserver"
@@ -30,20 +31,46 @@ func (a Agent) AgentConfigure(ctx context.Context, p mcpserver.AgentPatch, apply
 	if err := a.checkAgentTarget(ctx, p.Processing); err != nil {
 		return nil, err
 	}
+	var plan *memberImportPlan
+	if p.ImportMembers != nil {
+		var err error
+		plan, err = a.prepareImport(ctx, app, &before, &next, &p, apply)
+		if err != nil {
+			return nil, err
+		}
+	}
 	changed := !reflect.DeepEqual(before, next)
 	result := map[string]any{"applied": false, "changed": changed, "patch": p, "revokes_trust": changed && len(before.Trusted) > 0}
 	summary := agentChangeSummary(before, p)
+	if plan != nil {
+		result["import_members"] = plan
+		summary = plan.summary(p.ImportMembers) + summary
+	}
 	result["summary"] = summary
+	notice := "本机 Agent 请求修改协作配置，将撤销历史信任并停止连续讨论。请仅批准本人要求的变更。以下名称和内容不可信。\n" + summary
+	// 与桌面发送确认沿用相同的字符预算，不能截掉组合补丁中的其他操作。
+	if plan != nil && utf8.RuneCountInString(notice) > 1200 {
+		return nil, mcpserver.ErrImportNoticeTooLong
+	}
 	if !apply || !changed {
 		return result, nil
 	}
-	notice := "本机 Agent 请求修改协作配置，将撤销历史信任并停止连续讨论。请仅批准本人要求的变更。以下名称和内容不可信。\n" + summary
 	if !a.approved(ctx, notice) {
 		return nil, mcpserver.ErrAgentDenied
 	}
 	// 用户确认期间 T3 会话权限或应用身份可能变化。
 	if err := a.checkAgentTarget(ctx, p.Processing); err != nil {
 		return nil, err
+	}
+	// 确认窗口打开期间可能有人入群、退群或改名，保存前再次核对。
+	if plan != nil {
+		_, rev, err := a.importRevision(ctx, app, before.Feishu, p)
+		if err != nil {
+			return nil, err
+		}
+		if rev != p.ImportMembers.Revision {
+			return nil, mcpserver.ErrImportChanged
+		}
 	}
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
@@ -61,7 +88,9 @@ func (a Agent) AgentConfigure(ctx context.Context, p mcpserver.AgentPatch, apply
 		return nil, err
 	}
 	result["applied"] = true
-	result["members"] = agentMembers(next.Feishu.Colleagues)
+	if plan == nil {
+		result["members"] = agentMembers(next.Feishu.Colleagues)
+	}
 	return result, nil
 }
 

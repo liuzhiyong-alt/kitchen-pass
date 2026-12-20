@@ -63,8 +63,19 @@ func enabledGroup(c config.Config, id string) bool {
 }
 
 // AgentMembers 仅查询当前应用有权读取的群，不同步或更改团队映射。
-func (a Agent) AgentMembers(ctx context.Context, chat string) (any, error) {
-	app := a.Config.Secrets().AppID
+func (a Agent) AgentMembers(ctx context.Context, chat, name string) (any, error) {
+	members, err := a.groupMembers(ctx, a.Config.Secrets().AppID, chat)
+	if err != nil {
+		return nil, err
+	}
+	if name != "" {
+		members = slices.DeleteFunc(members, func(m feishu.Member) bool { return m.Name != name })
+	}
+	return map[string]any{"chat_id": chat, "members": members, "count": len(members)}, nil
+}
+
+// groupMembers 查询与导入共用应用和启用群校验，必须成功读取完整名单。
+func (a Agent) groupMembers(ctx context.Context, app, chat string) ([]feishu.Member, error) {
 	if app == "" || a.Ops.Offline || a.ClientForApp == nil || !enabledGroup(a.Config.Snapshot(), chat) {
 		return nil, errors.New("群不可用")
 	}
@@ -74,11 +85,7 @@ func (a Agent) AgentMembers(ctx context.Context, chat string) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	members, err := client.ListMembers(ctx, chat)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"chat_id": chat, "members": members}, nil
+	return client.ListMembers(ctx, chat)
 }
 
 // AgentTopics 排除消息正文和执行内部状态，以运行中任务覆盖持久化等待状态。

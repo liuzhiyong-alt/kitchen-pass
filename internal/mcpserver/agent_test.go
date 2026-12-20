@@ -44,3 +44,32 @@ func TestAgentBoundary(t *testing.T) {
 		t.Fatalf("审计异常 %v %v", logs, err)
 	}
 }
+
+// AgentMembers 回显精确查询条件，确保协议不会丢弃姓名。
+func (patchRecorder) AgentMembers(_ context.Context, chat, name string) (any, error) {
+	return map[string]string{"chat_id": chat, "name": name}, nil
+}
+
+// TestAgentImportBoundary 验证整群和指定身份共用预览入口，空选择不能扩大到全群。
+func TestAgentImportBoundary(t *testing.T) {
+	s, _, c, _ := newFixture(t, &fakeBackend{})
+	s.Agent = patchRecorder{}
+	c.initialize(true)
+	matches := c.call(toolMembers, `{"chat_id":"g","name":"张三"}`).result(t)["structuredContent"].(map[string]any)
+	if matches["name"] != "张三" || matches["chat_id"] != "g" {
+		t.Fatal(matches)
+	}
+	for _, args := range []string{`{"import_members":{"chat_id":"g"}}`, `{"import_members":{"chat_id":"g","user_open_ids":["u"]}}`} {
+		got := c.call(toolPreview, args).result(t)["structuredContent"]
+		if quoteJSON(got) != args {
+			t.Fatal(got)
+		}
+
+	}
+	if got := c.call(toolApply, `{"import_members":{"chat_id":"g","revision":"`+strings.Repeat("a", 64)+`"}}`).result(t); !strings.Contains(quoteJSON(got), ErrAgentDenied.Error()) {
+		t.Fatal(got)
+	}
+	for _, args := range []string{`{"import_members":{}}`, `{"import_members":{"chat_id":"g","user_open_ids":[]}}`, `{"import_members":{"chat_id":"g","name":"张三"}}`, `{"import_members":{"chat_id":"g","trusted":true}}`} {
+		c.call(toolPreview, args).code(t, -32602)
+	}
+}
