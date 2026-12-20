@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -75,6 +76,9 @@ func TestCatalogValidation(t *testing.T) {
 	check(p, true)
 	fixed := config.Processing{Strategy: "continue", ProjectID: "p", ThreadID: "t", RuntimeMode: "auto"}
 	check(fixed, true)
+	t.Run("启用自动处理后重读配置", func(t *testing.T) {
+		verifyProcessingSave(t, client, fixed)
+	})
 	fixed.ThreadID = "x"
 	check(fixed, false)
 	fixed.ThreadID = "t"
@@ -88,4 +92,43 @@ func TestCatalogValidation(t *testing.T) {
 	check(p, true)
 	p.Provider = "b"
 	check(p, false)
+}
+
+// verifyProcessingSave 用临时配置目录和测试目录服务验证确认前后写盘行为。
+func verifyProcessingSave(t *testing.T, client *runner.T3CodeRunner, target config.Processing) {
+	t.Helper()
+	dir := t.TempDir()
+	cfg, err := config.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := API{Config: cfg, Events: NewEvents(), Ops: Operations{T3: func() *runner.T3CodeRunner { return client }}}
+	handler := api.Handler()
+	target.Enabled = true
+	// 同一目标先不确认再确认，两次均从磁盘回读，避免仅验证进程内状态。
+	for _, confirmed := range []bool{false, true} {
+		body, err := json.Marshal(map[string]any{"processing": target, "confirmed": confirmed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("PUT", "http://127.0.0.1:18900/api/processing", bytes.NewReader(body))
+		req.RemoteAddr = "127.0.0.1:52400"
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		want := http.StatusConflict
+		if confirmed {
+			want = http.StatusOK
+		}
+		if w.Code != want {
+			t.Fatalf("确认=%t，收到 %d %s", confirmed, w.Code, w.Body.String())
+		}
+		reopened, err := config.Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := reopened.Snapshot().Processing
+		if got.Enabled != confirmed || (confirmed && got != target) {
+			t.Fatalf("确认=%t，回读配置为 %+v", confirmed, got)
+		}
+	}
 }

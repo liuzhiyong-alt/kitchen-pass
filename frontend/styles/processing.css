@@ -36,3 +36,9 @@
 #processing .proc-vars:not(:has(button:focus-visible)) button:hover + span,
 #processing .proc-vars button:focus-visible + span,
 #processing .proc-vars:not(:has(button:hover)) button:focus + span{display:block}
+
+/* 二次确认保留编辑器中的草稿，长会话名在小窗口内换行。 */
+#procConfirm{width:min(440px,92vw);max-height:90vh;overflow:auto;margin:auto;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);box-shadow:0 18px 60px #0003}
+#procConfirm::backdrop{background:#10101055}
+#procConfirmDetails{margin:14px 0 18px;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere}
+#procConfirm footer{display:flex;justify-content:flex-end;gap:10px}

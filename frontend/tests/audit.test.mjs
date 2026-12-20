@@ -11,6 +11,8 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const assets = new URL('../',import.meta.url);
+// 独立保存契约服务收到的配置，重新打开时只返回已经确认的写入。
+let savedProcessing, rejectProcessing;
 const assetDir = process.env.KITCHEN_PASS_AUDIT_ASSETS;
 const fixture = '<b>外部文字</b>';
 const topic = {feishu_thread_id:'topic/test',chat_id:'chat1',chat_name:'测试群',root_message_id:'om_test',topic_title:fixture,participants_summary:'成员甲',t3_thread_id:'local1',consecutive_bot_turns:4,last_duration_ms:1200,status:'escalated',updated_at:1700000000};
@@ -53,7 +55,16 @@ async function serve(req,res) {
   }
   requests.push({path,method:req.method,body});
   if(path==='/api/app/open')return json({opened:true});
-  if(path==='/api/processing')return json({t3_saved:true,processing:{strategy:'continue',thread_id:'main',project_id:'p',runtime_mode:'approval-required'},prompt:''});
+  if(path==='/api/processing'){
+    if(req.method==='PUT'){
+      if(rejectProcessing)return json({error:'会话或权限已变更'},409);
+      savedProcessing=body.processing;
+      return json({ok:true});
+    }
+    return json({t3_saved:true,processing:savedProcessing,prompt:''});
+  }
+  if(path==='/api/credentials/clear')return json({ok:true});
+  if(path==='/api/processing/test')return json({content:'本机测试结果'});
   if(path==='/api/t3/catalog'){
     const query=new URL(req.url,'http://localhost').searchParams;
     if(query.get('part')==='models')return failModels?json({error:'timeout'},503):json({models:[{id:'m',provider:'test',name:'Model'}]});
@@ -147,6 +158,8 @@ test('UI 审计：本地契约浏览器回归', {timeout:180000}, async t => {
   const panels = () => evaluate('[...document.querySelectorAll(".set-panel:not([hidden])")].map(e=>e.dataset.panel)');
   const cur = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}) ? {...document.querySelector(${JSON.stringify(selector)}).dataset} : null`);
   const reset = async () => {
+    savedProcessing={enabled:false,strategy:'continue',thread_id:'main',project_id:'p',runtime_mode:'approval-required'};
+    rejectProcessing=false;
     failGet=''; slowFeishu=false; feishu.app_id='cli_test';feishu.has_secret=true;feishu.colleagues=team;feishu.allowed_groups=groups;
     overview.feishu_connected=true;overview.approvals=[];settings.ui.navigation='side';settings.ui.theme='light';settings.ui.reduce_motion=true;
     Object.assign(update,{status:'found',error:'',new_version:'1.1.0',hidden:false});
@@ -291,6 +304,54 @@ test('UI 审计：本地契约浏览器回归', {timeout:180000}, async t => {
       }
     }
     await click('#procClose');
+  });
+  // 模拟缺少 JS 原生确认框的 WebView，实际点击页面并检查请求和回读结果。
+  await issue('自动处理必须确认，保存失败保留草稿，成功后关闭并回显',async()=>{
+    await view('feishu');await click('[data-action="processing"]');
+    await waitText('#procAccess','Supervised');
+    await evaluate('window.confirm=()=>false');
+    const start=requests.length;
+    await click('#procEnable');await click('#procSave');
+    assert.ok(await visible('#procConfirm'));
+    assert.match(await txt('#procConfirm'),/Supervised/);
+    assert.equal(await evaluate('document.activeElement.id'),'procReject');
+    await key('Escape');
+    await until(async()=>!(await visible('#procConfirm')),'取消保存');
+    assert.ok(await visible('#processing'));
+    assert.ok(!requests.slice(start).some(r=>r.method==='PUT'));
+    rejectProcessing=true;
+    await click('#procSave');await pointer('#procAccept');
+    await waitText('#procNotice','会话或权限已变更');
+    assert.ok(await evaluate('document.querySelector("#procEnable").checked'));
+    rejectProcessing=false;
+    await click('#procSave');await pointer('#procAccept');
+    await until(async()=>!(await visible('#processing')),'确认保存后关闭');
+    const writes=requests.slice(start).filter(r=>r.path==='/api/processing'&&r.method==='PUT');
+    assert.equal(writes.length,2);
+    assert.ok(writes[1].body.confirmed && writes[1].body.processing.enabled);
+    await click('[data-action="processing"]');await until(()=>visible('#processing'),'重新打开');
+    assert.ok(await evaluate('document.querySelector("#procEnable").checked'));
+    await click('#procClose');
+  });
+  // 测试与清理共用确认交互，取消不得产生外部副作用。
+  await issue('本机测试和凭证清理各自确认，取消不发请求',async()=>{
+    await view('feishu');await click('[data-action="processing"]');
+    await waitText('#procAccess','Supervised');
+    await evaluate('window.confirm=()=>false');
+    await click('#procTry summary');await setInput('#procMessage','测试');
+    await click('#procRun');await click('#procAccept');
+    await waitText('#procPreview','本机测试结果');
+    await click('#procAuth summary');await click('#procCleanup summary');
+    const start=requests.length;
+    for(const button of ['#procForget','#procClearCredentials']){
+      await click(button);assert.ok(await visible('#procConfirm'));
+      await click('#procReject');await until(async()=>!(await visible('#procConfirm')),'取消清理');
+    }
+    assert.ok(!requests.slice(start).some(r=>r.path==='/api/credentials/clear'));
+    await click('#procForget');await pointer('#procAccept');
+    await until(async()=>!(await visible('#processing')),'断开本机连接后关闭');
+    const clears=requests.slice(start).filter(r=>r.path==='/api/credentials/clear');
+    assert.deepEqual(clears.map(r=>r.body),[{scope:'t3',confirmed:true}]);
   });
   await issue('主控改权后清除移交选择',async()=>{
     await view('feishu');await click('[data-action="processing"]');

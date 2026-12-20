@@ -139,10 +139,52 @@
     text('procDir',info.data_dir||'');
   }
 
+  // WebKit 可能不显示 window.confirm。用独立的模态框覆盖编辑器，关闭时默认取消。
+  async function confirmProcessing(title, details, label, destructive=false) {
+    if (!dialog.open || field('Confirm')) return false;
+    const box=document.createElement('dialog');
+    box.id='procConfirm';
+    box.setAttribute('aria-labelledby','procConfirmTitle');
+    box.setAttribute('aria-describedby','procConfirmDetails');
+    box.innerHTML=`
+      <strong id="procConfirmTitle"></strong>
+      <p id="procConfirmDetails"></p>
+      <footer><button id="procReject" class="pop-btn" type="button" autofocus>取消</button>
+        <button id="procAccept" class="pop-btn" type="button"></button></footer>
+    `;
+    document.body.append(box);
+    // 项目、会话名称来自 T3，只能按纯文本展示。
+    text('procConfirmTitle',title);
+    text('procConfirmDetails',details);
+    text('procAccept',label);
+    field('Accept').classList.add(destructive?'danger':'primary');
+    try {
+      // 明确点击才算同意，Esc 只取消本层，不能连带关闭下层编辑器。
+      const accepted=await new Promise(resolve=>{
+        field('Accept').onclick=()=>resolve(true);
+        field('Reject').onclick=()=>resolve(false);
+        box.oncancel=()=>resolve(false);
+        box.onkeydown=event=>{
+          if(event.key!=='Escape')return;
+          event.preventDefault();
+          event.stopPropagation();
+          resolve(false);
+        };
+        box.showModal();
+      });
+      return dialog.open && accepted;
+    } finally {
+      box.close();
+      box.remove();
+    }
+  }
+
   // 清理动作独立于表单保存，避免把未提交的编辑一起写入。
   async function forgetCredentials(scope) {
     const action=scope==='all'?'清除本机 T3 和飞书凭证并停止监听':'清除本机 T3 凭证';
-    if(testing||!confirm(action+'？自动处理将关闭，未保存的编辑将丢失。T3 端仍需单独撤销授权。'))return;
+    if(testing)return;
+    const warning='自动处理将关闭，未保存的编辑将丢失。T3 端仍需单独撤销授权。';
+    if(!await confirmProcessing(action,warning,'确认清除',true))return;
     try {
       await request('credentials/clear','POST',{scope,confirmed:true});
       dialog.close();
@@ -228,7 +270,9 @@
       if(!catalog?.projects.some(item=>item.id===processing.project_id)||fixed()&&!thread())return notice('请先刷新并选择可用目标。');
       const target=field('Project').selectedOptions[0].text+(fixed()?' / '+field('Thread').selectedOptions[0].text:'');
       const risk=processing.runtime_mode==='full-access'?'此会话拥有完全访问权限，可能修改文件或调用工具。':'执行权限与工具审批由 T3 管理。';
-      if(!confirm((run?'本次测试会写入 T3 会话并消耗模型用量，不回发飞书。':'启用后，白名单内的有效提问将交给 T3。')+'\n目标：'+target+'\n'+risk+'\n'+field('Access').textContent))return;
+      const impact=run?'本次测试会写入 T3 会话并消耗模型用量，不回发飞书。':'启用后，白名单内的有效提问将交给 T3。';
+      const details=[impact,'目标：'+target,risk,field('Access').textContent].join('\n');
+      if(!await confirmProcessing(run?'运行本机测试':'启用自动处理',details,run?'确认运行':'确认保存'))return;
     }
     testing=true;
     field('Save').disabled=field('Run').disabled=true;
