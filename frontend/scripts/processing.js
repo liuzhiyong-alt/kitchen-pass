@@ -63,7 +63,7 @@
           <span role="tooltip" id="tip-${k}">${tip}</span>`).join('')}</div>
       </div>
       <div class="proc-card">
-        <div class="proc-row"><label><input type="checkbox" id="procEnable"><b>自动处理</b></label><small>默认逐条确认，可信机器人可在原话题自动回复。</small></div>
+        <div class="proc-row"><label><input type="checkbox" id="procEnable"><b>自动处理</b></label><small id="procReplyHint"></small></div>
         <details id="procTry"><summary>消息预览与本机测试</summary>
           <textarea id="procMessage" class="inp" aria-label="测试消息" placeholder="输入一条测试提问，不会发到飞书"></textarea>
           <div class="proc-row"><button class="pop-btn" id="procRender">预览消息</button><button class="pop-btn" id="procRun">测试运行</button></div>
@@ -270,7 +270,7 @@
       if(!catalog?.projects.some(item=>item.id===processing.project_id)||fixed()&&!thread())return notice('请先刷新并选择可用目标。');
       const target=field('Project').selectedOptions[0].text+(fixed()?' / '+field('Thread').selectedOptions[0].text:'');
       const risk=processing.runtime_mode==='full-access'?'此会话拥有完全访问权限，可能修改文件或调用工具。':'执行权限与工具审批由 T3 管理。';
-      const impact=run?'本次测试会写入 T3 会话并消耗模型用量，不回发飞书。':'启用后，白名单内的有效提问将交给 T3。';
+      const impact=run?'本次测试会写入 T3 会话并消耗模型用量，不回发飞书。':'已登记的成员在获准群内 @ 机器人后，T3 将自动生成回复并直接发回原话题，无需逐条确认。';
       const details=[impact,'目标：'+target,risk,field('Access').textContent].join('\n');
       if(!await confirmProcessing(run?'运行本机测试':'启用自动处理',details,run?'确认运行':'确认保存'))return;
     }
@@ -299,6 +299,8 @@
       field('Base').value=p.workspace==='worktree'?p.worktree:'';
       field('Prompt').value=original.prompt;
       field('Enable').checked=p.enabled;
+      const legacy=p.enabled&&!p.auto_reply_confirmed;
+      text('procReplyHint',(legacy?'旧版仍需逐条确认。重新保存后，已有机器人自动讨论授权需重新设置。':'')+'自动处理包含自动发送，真人 @ 后直接回复原话题。机器人连续讨论需另行授权。');
       field('Try').open=false;
       field('Message').value='';
       text('procPreview','');

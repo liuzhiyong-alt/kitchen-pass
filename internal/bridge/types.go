@@ -98,6 +98,7 @@ type Runner interface {
 
 // Reply 是固定目的地的普通文本答复。发送适配器不得解析正文中的指令或动态改写目的地。
 type Reply struct {
+	HumanMessageID                           string // 只来自本轮通过过滤的真人提问。
 	PeerBot                                  string // 仅来自已验证的机器人事件，绝不接受正文指定。
 	DraftID                                  int64
 	AppID                                    string

@@ -45,7 +45,7 @@ func (b *Collaboration) client(expectedApp string) (conversationClient, error) {
 }
 
 type sendPlan struct {
-	trusted, first                                                                                     bool
+	trusted, first, autoReply                                                                          bool
 	scope                                                                                              discussionScope
 	ask                                                                                                bool
 	limit                                                                                              int

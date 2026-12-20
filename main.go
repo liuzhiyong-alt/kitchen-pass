@@ -188,7 +188,7 @@ func run(ctx context.Context, opts startOptions) error {
 	api.Ops.ApprovalResults = func() any { return approvals.Results() }
 	api.Ops.RetryApproval = func(id string) error { return messenger.Retry(ctx, id) }
 	api.Ops.ConfirmTrust = func(ctx context.Context, notice string) bool {
-		return !opts.offline && !opts.headless && desktop.ConfirmAction(ctx, "信任协作机器人", notice, "允许自动回复")
+		return !opts.offline && !opts.headless && desktop.ConfirmAction(ctx, "允许与指定机器人自动讨论", notice, "允许自动讨论")
 	}
 	api.Ops.DecideApproval = approvals.Decide
 	api.Ops.Discussions = func() any { return approvals.Discussions() }

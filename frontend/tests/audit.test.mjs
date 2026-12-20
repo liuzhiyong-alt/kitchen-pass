@@ -176,8 +176,10 @@ test('UI 审计：本地契约浏览器回归', {timeout:180000}, async t => {
     await until(async()=>!!(await cur('[data-trust="ou_bot"]')),'加载机器人');
     for (const enabled of [true,false]) {
       await click('#groupList summary');
+      assert.match(await txt('#groupList summary'),/机器人自动讨论/);
+      assert.match(await txt('[data-trust="ou_bot"]'),enabled?/允许自动讨论/:/撤销自动讨论/);
       await click('[data-trust="ou_bot"]');
-      await waitText('#groupList',enabled?'已信任 1 个':'已信任 0 个');
+      await waitText('#groupList',enabled?'已允许 1 个':'已允许 0 个');
       const request=requests.filter(r=>r.path==='/api/feishu/trust').at(-1);
       assert.equal(request.method,'PUT');
       assert.deepEqual(request.body,{chat:'chat1',peer:'ou_bot',enabled});
@@ -227,7 +229,12 @@ test('UI 审计：本地契约浏览器回归', {timeout:180000}, async t => {
   });
   await issue('UI-01 更新错误持续显示及重试',async()=>{
     await view('settings');await click('[data-set-tab="update"]');update.status='installed';emit('update.changed');await waitText('#updateState','已安装');
-    Object.assign(update,{status:'error',error:'离线样本校验失败'});emit('update.changed');await waitText('#updateState','更新失败');assert.match(await txt('#updateState'),/离线样本校验失败/);assert.equal(await evaluate('document.querySelector("#updateCheck").disabled'),false);
+    update.check_error='网络不可用';emit('update.changed');await waitText('#updateState','网络不可用');
+    assert.match(await txt('#updateState'),/已安装.*检查更新失败/);
+    assert.equal(await visible('#updatePill'),false);
+    assert.equal(await txt('#updateCheck'),'重试检查');
+    delete update.check_error;
+    Object.assign(update,{status:'error',error:'离线样本校验失败'});emit('update.changed');await waitText('#updateState','离线样本校验失败');assert.match(await txt('#updateState'),/^更新失败 · 离线样本校验失败$/);assert.equal(await visible('#updatePill'),true);assert.equal(await evaluate('document.querySelector("#updateCheck").disabled'),false);
   });
   await issue('UI-01 自动更新 12 态与操作按钮矩阵（无真实安装）',async()=>{
     await view('settings');await click('[data-set-tab="update"]');update.url='https://example.invalid/release';
@@ -314,6 +321,7 @@ test('UI 审计：本地契约浏览器回归', {timeout:180000}, async t => {
     await click('#procEnable');await click('#procSave');
     assert.ok(await visible('#procConfirm'));
     assert.match(await txt('#procConfirm'),/Supervised/);
+    assert.match(await txt('#procConfirm'),/直接发回原话题/);
     assert.equal(await evaluate('document.activeElement.id'),'procReject');
     await key('Escape');
     await until(async()=>!(await visible('#procConfirm')),'取消保存');

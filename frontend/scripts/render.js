@@ -78,6 +78,8 @@ function renderSetup() {
   const problems=[];
   if(full && o.listening && f?.bot_open_id && !o.feishu_connected)problems.push('飞书未连接，请检查凭证并测试连接');
   if(full && state.settings?.processing?.enabled && !o.t3_ready)problems.push('T3 尚未就绪，请检查授权');
+  const processing=state.settings?.processing;
+  if(full && processing?.enabled && !processing.auto_reply_confirmed)problems.push('旧版自动处理仍需逐条确认。要自动发送，请到「飞书与团队 → 消息处理」重新保存配置。');
   if(mcpFailed)problems.push('MCP 状态读取失败，请刷新');
   $('actionNotice').hidden=!problems.length;
   text('actionNotice',problems.join(' · '));
@@ -248,9 +250,9 @@ function trustedPeers(f,g) {
   const peers=list(f.colleagues).filter(m=>m.bot_open_id && m.bot_name && m.bot_open_id!==f.bot_open_id);
   if (!peers.length) return '';
   const trusted=m=>list(f.trusted).some(t=>t.app===f.app_id && t.chat===g.id && t.peer===m.bot_open_id);
-  return `<details><summary>可信协作 · 已信任 ${peers.filter(trusted).length} 个机器人</summary>
-    <div class="sub">仅自动回复本群指定机器人。停用或修改处理配置后需重新授权。</div>
-    ${peers.map(m=>`<div><button class="text-btn" data-trust="${h(m.bot_open_id)}" data-chat="${h(g.id)}" data-enabled="${trusted(m)}">${trusted(m)?'取消信任':'信任'} · ${h(m.bot_name)}</button></div>`).join('')}</details>`;
+  return `<details><summary>机器人自动讨论 · 已允许 ${peers.filter(trusted).length} 个机器人</summary>
+    <div class="sub">自动处理会回复已登记的真人。允许下方机器人后，双方可在本群原话题内自动追问和反馈。需使用受监督的 T3 会话，停用或修改处理配置后需重新授权。</div>
+    ${peers.map(m=>`<div><button class="text-btn" data-trust="${h(m.bot_open_id)}" data-chat="${h(g.id)}" data-enabled="${trusted(m)}">${trusted(m)?'撤销自动讨论':'允许自动讨论'} · ${h(m.bot_name)}</button></div>`).join('')}</details>`;
 }
 
 // 渲染本机配置、协作群与团队成员。
@@ -351,11 +353,13 @@ function renderUpdate() {
   text('trayVersion',`版本 ${u.current_version || '—'}`);
   text('updateVersion',`版本 ${u.current_version || '—'}${u.new_version ? ` → ${u.new_version}` : ''}`);
   const label = Object.hasOwn(labels,status) ? labels[status] : '未知状态';
-  text('updateState',`${label}${status === 'downloading' ? ` · ${u.progress ?? 0}%` : ''}${status === 'error' && u.error ? ` · ${u.error}` : ''}`);
+  const checkWarning = u.check_error ? `检查更新失败 · ${u.check_error}` : '';
+  const result = status === 'idle' && checkWarning ? '' : label;
+  text('updateState',`${result}${status === 'downloading' ? ` · ${u.progress ?? 0}%` : ''}${status === 'error' && u.error ? ` · ${u.error}` : ''}${checkWarning ? (result ? ' · ' : '') + checkWarning : ''}`);
   $('updateDownload').hidden = status !== 'found'; $('updateApply').hidden = status !== 'ready';
   $('updateRelease').hidden = status !== 'available' || !u.url;
   $('updateCheck').disabled = changing || ['source','checking','downloading','applying'].includes(status);
-  text('updateCheck',status === 'error' ? '重试检查' : '检查更新');
+  text('updateCheck',status === 'error' || u.check_error ? '重试检查' : '检查更新');
   const visible = ['found','downloading','ready','waiting','available','error'].includes(status) && !u.dismissed && !u.hidden;
   $('updatePill').hidden = !visible; $('updateDismiss').hidden = !visible;
   const pills = {ready:'重启以更新',waiting:'等待任务完成后更新',available:'可手动更新',error:'更新失败'};

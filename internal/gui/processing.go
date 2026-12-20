@@ -103,6 +103,8 @@ func (a *API) process(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := body.Processing
+	// 只从本次启用确认推导外发权限，不沿用客户端携带的历史值。
+	p.AutoReplyConfirmed = p.Enabled && body.Confirmed
 	action := r.PathValue("action")
 	prompt := runner.RenderPrompt(body.Prompt, body.Message, "本机用户", "本机测试", "测试消息", "", time.Now().Format("2006-01-02 15:04"))
 	if action == "preview" {

@@ -322,12 +322,15 @@ func (b *Bridge) execute(ctx context.Context, turn preparedTurn, event Event) tu
 	return result
 }
 
-// send 只允许经逐条授权的同话题文本发送；默认仅记录待批准草稿。
+// send 只允许按本轮授权向原话题回复，发送前再次检查配置。
 func (b *Bridge) send(ctx context.Context, turn preparedTurn, event Event, content string, draftID int64) (string, error) {
 	if b.opts.ApproveReply == nil || b.opts.Messenger == nil {
 		return "", nil
 	}
 	reply := Reply{DraftID: draftID, AppID: turn.appID, ThreadID: turn.topic.FeishuThreadID, RootMessageID: turn.topic.RootMessageID, ChatID: turn.topic.ChatID, Content: content, Guard: turn.action == escalate}
+	if event.SenderType == "user" && !reply.Guard && turn.processing.AutoReplyConfirmed {
+		reply.HumanMessageID = event.MessageID
+	}
 	if event.SenderType == "app" && !reply.Guard {
 		reply.PeerBot = event.SenderID
 	}

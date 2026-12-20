@@ -243,3 +243,30 @@ func TestDownloadRetryAndReconfirm(t *testing.T) {
 		t.Fatalf("未保留更新供重新确认：%v %+v", err, m.Status())
 	}
 }
+
+// TestInstalledOffline 验证旧版更新后重启，检查断网也不会把安装结果改为失败。
+func TestInstalledOffline(t *testing.T) {
+	t.Setenv("KITCHEN_PASS_UPDATE_FEED", "")
+	opts := Options{Version: "0.1.2", DataDir: t.TempDir(), Executable: fixtureExecutable(t)}
+	old, err := NewManager(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.disk.Release.Version = "0.1.3"
+	if err = old.persist(); err != nil {
+		t.Fatal(err)
+	}
+	opts.Version = "v0.1.3"
+	current, err := NewManager(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err = current.Check(ctx); err == nil {
+		t.Fatal("预期检查中断")
+	}
+	if s := current.Status(); s.State != "installed" || s.CheckError == "" || s.Error != "" || s.NewVersion != "" {
+		t.Fatalf("错误的重启状态 %+v", s)
+	}
+}

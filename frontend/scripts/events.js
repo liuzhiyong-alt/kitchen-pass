@@ -35,7 +35,7 @@ function bindNavigation() {
 function bindOverview() {
   $('approvalList').addEventListener('click',e => {
     const stop=e.target.closest('[data-stop-discussion]');
-    if (stop) return mutate(`discussions/${pathID(stop.dataset.stopDiscussion)}/stop`,'POST',{},['overview'],'本次讨论已停止，其他话题的信任不变');
+    if (stop) return mutate(`discussions/${pathID(stop.dataset.stopDiscussion)}/stop`,'POST',{},['overview'],'本次讨论已停止，其他话题的授权不变');
     const button=e.target.closest('[data-approval]'); if(!button) return;
     if (button.dataset.retry) {
       mutate(`approvals/${pathID(button.dataset.approval)}/retry`,'POST',{},['overview'],'已申请重新审批，请核对新请求');
@@ -274,7 +274,7 @@ function bindFeishu() {
     const trust=e.target.closest('[data-trust]');
     if (trust) {
       const enabled=trust.dataset.enabled!=='true';
-      return mutate('feishu/trust','PUT',{chat:trust.dataset.chat,peer:trust.dataset.trust,enabled},['feishu','overview'],enabled?'已允许本群指定机器人自动协作':'已取消信任');
+      return mutate('feishu/trust','PUT',{chat:trust.dataset.chat,peer:trust.dataset.trust,enabled},['feishu','overview'],enabled?'已允许与该机器人在本群自动讨论':'已撤销该机器人在本群的自动讨论授权');
     }
     const b = e.target.closest('[data-gsw]'); if(!b) return;
     mutate(`feishu/groups/${pathID(b.dataset.gsw)}`,'PUT',{enabled:b.getAttribute('aria-checked') !== 'true'},['feishu','settings','overview'],'群白名单已更新');

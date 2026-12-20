@@ -8,16 +8,18 @@ import (
 // Processing 保存单个飞书应用的 T3 目标。提示词沿用 Guard 中的持久字段。
 type Processing struct {
 	// 省略关闭值，兼容已有会话与队列的绑定摘要。
-	Handoff     bool   `json:"handoff,omitempty"`
-	Enabled     bool   `json:"enabled"`
-	Strategy    string `json:"strategy"`
-	ProjectID   string `json:"project_id"`
-	ThreadID    string `json:"thread_id"`
-	Workspace   string `json:"workspace"`
-	Worktree    string `json:"worktree"`
-	Provider    string `json:"provider"`
-	Model       string `json:"model"`
-	RuntimeMode string `json:"runtime_mode"`
+	Handoff bool `json:"handoff,omitempty"`
+	// AutoReplyConfirmed 记录新版自动处理的外发确认，旧配置保持逐条审批。
+	AutoReplyConfirmed bool   `json:"auto_reply_confirmed,omitempty"`
+	Enabled            bool   `json:"enabled"`
+	Strategy           string `json:"strategy"`
+	ProjectID          string `json:"project_id"`
+	ThreadID           string `json:"thread_id"`
+	Workspace          string `json:"workspace"`
+	Worktree           string `json:"worktree"`
+	Provider           string `json:"provider"`
+	Model              string `json:"model"`
+	RuntimeMode        string `json:"runtime_mode"`
 }
 
 // Fixed 判断新消息是否必须投到用户明确指定的会话。

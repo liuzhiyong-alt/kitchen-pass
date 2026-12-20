@@ -63,6 +63,7 @@ type Status struct {
 	Progress       int       `json:"progress"`
 	Bytes          int64     `json:"bytes"`
 	Total          int64     `json:"total"`
+	CheckError     string    `json:"check_error,omitempty"`
 	Error          string    `json:"error"`
 	Dismissed      bool      `json:"dismissed"`
 	DismissedUntil time.Time `json:"dismissed_until"`
@@ -189,13 +190,19 @@ func (m *Manager) Check(ctx context.Context) error {
 	if m.state.State == "source" {
 		return nil
 	}
-	m.change(func(s *Status) { s.State = "checking"; s.Error = "" })
+	// 检查发布源不改变上一次安装结果，也不撤销已校验的待安装包。
+	previous := m.Status()
+	checkFailed := func(err error) error {
+		m.change(func(s *Status) { *s = previous; s.CheckError = err.Error() })
+		return err
+	}
+	m.change(func(s *Status) { s.State = "checking"; s.Error = ""; s.CheckError = "" })
 	rel, err := m.source.check(ctx, m.transport)
 	if err != nil {
-		return m.fail(err)
+		return checkFailed(err)
 	}
 	if !validVersion(rel.Version) {
-		return m.fail(errors.New("发布版本格式不合法"))
+		return checkFailed(errors.New("发布版本格式不合法"))
 	}
 	rel.Version = strings.TrimPrefix(rel.Version, "v")
 	checked := time.Now()
@@ -219,7 +226,7 @@ func (m *Manager) Check(ctx context.Context) error {
 	}
 	asset, err := m.source.asset(rel, m.assetName)
 	if err != nil {
-		return m.fail(err)
+		return checkFailed(err)
 	}
 	ready := m.disk.Ready && m.disk.Release.Version == rel.Version && m.disk.Release.Assets[m.assetName] == asset && verifyFile(m.packagePath(), asset) == nil
 	m.mu.Lock()
@@ -375,6 +382,10 @@ func (m *Manager) restore() {
 	}
 	m.state.LastChecked = m.disk.LastChecked
 	rel := m.disk.Release
+	// 重启后以运行中的版本核实安装结果，兼容旧版留下的清单。
+	if validVersion(rel.Version) && strings.TrimPrefix(rel.Version, "v") == strings.TrimPrefix(m.options.Version, "v") {
+		m.state.State = "installed"
+	}
 	if !newerVersion(rel.Version, m.options.Version) {
 		m.disk.Ready = false
 		return

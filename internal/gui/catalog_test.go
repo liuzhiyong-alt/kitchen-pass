@@ -127,7 +127,9 @@ func verifyProcessingSave(t *testing.T, client *runner.T3CodeRunner, target conf
 			t.Fatal(err)
 		}
 		got := reopened.Snapshot().Processing
-		if got.Enabled != confirmed || (confirmed && got != target) {
+		expected := target
+		expected.AutoReplyConfirmed = confirmed
+		if got.Enabled != confirmed || got.AutoReplyConfirmed != confirmed || (confirmed && got != expected) {
 			t.Fatalf("确认=%t，回读配置为 %+v", confirmed, got)
 		}
 	}

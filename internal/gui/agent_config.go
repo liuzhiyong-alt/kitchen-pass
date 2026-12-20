@@ -114,6 +114,7 @@ func applyAgentPatch(c *config.Config, p mcpserver.AgentPatch) error {
 	}
 	if p.Processing != nil {
 		c.Processing = *p.Processing
+		c.Processing.AutoReplyConfirmed = p.Processing.Enabled
 	}
 	if p.Prompt != nil {
 		c.Guard.SystemPrompt = *p.Prompt
@@ -190,6 +191,9 @@ func agentChangeSummary(c config.Config, p mcpserver.AgentPatch) string {
 		fmt.Fprintf(&b, "超时 %d → %d 秒\n", c.Guard.TimeoutSeconds, *p.TimeoutSeconds)
 	}
 	if p.Processing != nil {
+		if p.Processing.Enabled {
+			b.WriteString("自动处理将自动回复获准群内的真人提问，直接发回原话题，无需逐条确认。\n")
+		}
 		target, _ := json.Marshal(p.Processing)
 		fmt.Fprintf(&b, "替换处理目标 %s\n", target)
 	}

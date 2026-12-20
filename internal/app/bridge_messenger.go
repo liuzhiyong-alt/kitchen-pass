@@ -52,7 +52,12 @@ func (m BridgeMessenger) replyPlan(ctx context.Context, r bridge.Reply) (sendPla
 	out.WriteString(plainFeishuText(r.Content))
 	for _, g := range cfg.Feishu.AllowedGroups {
 		if g.Enabled && g.ID == r.ChatID {
-			return sendPlan{trusted: trusted, first: topic.ConsecutiveBotTurns == 1, scope: scope, ask: ask, limit: cfg.Guard.MaxBotTurns, appID: r.AppID, botID: cfg.Feishu.BotOpenID, threadID: r.ThreadID, rootID: r.RootMessageID, chatID: r.ChatID, title: topic.TopicTitle, content: out.String(), target: fmt.Sprintf("%s (%s) · 根消息 %s", g.Name, g.ID, r.RootMessageID)}, nil
+			return sendPlan{
+				autoReply: cfg.Processing.AutoReplyConfirmed && r.HumanMessageID != "",
+				trusted:   trusted, first: topic.ConsecutiveBotTurns == 1, scope: scope, ask: ask, limit: cfg.Guard.MaxBotTurns,
+				appID: r.AppID, botID: cfg.Feishu.BotOpenID, threadID: r.ThreadID, rootID: r.RootMessageID, chatID: r.ChatID,
+				title: topic.TopicTitle, content: out.String(), target: fmt.Sprintf("%s (%s) · 根消息 %s", g.Name, g.ID, r.RootMessageID),
+			}, nil
 		}
 	}
 	return sendPlan{}, errors.New("群授权已变化")
@@ -75,12 +80,28 @@ func (m BridgeMessenger) Approve(ctx context.Context, r bridge.Reply) (bool, err
 		}
 		messages, e := b.Store.ListTopicMessages(ctx, r.ThreadID, limit)
 		if e == nil && len(messages) == limit && (r.DraftID == 0 || messages[1].ID == r.DraftID) {
+			// 自动处理只覆盖本轮真人提问后紧邻的未发送草稿，不扩大机器人讨论或重审授权。
+			if plan.autoReply && matchesHumanDraft(r, messages) {
+				plan.approvalID = rand.Text()
+				err = b.bindApproval(ctx, plan)
+				return err == nil, err
+			}
 			source := messages[0].ID
 			retry = func(parent context.Context) error { return m.retryDraft(parent, r, cfg, source) }
 		}
 	}
 	err = m.authorize(ctx, plan, retry)
 	return err == nil, err
+}
+
+// matchesHumanDraft 核对飞书来源、草稿身份及正文，拒绝附带额外提及的回复。
+func matchesHumanDraft(r bridge.Reply, messages []store.TopicMessage) bool {
+	if len(messages) != 2 || r.PeerBot != "" || r.Guard || len(r.MentionUserIDs) != 0 || r.HumanMessageID == "" {
+		return false
+	}
+	source, draft := messages[0], messages[1]
+	return (source.Role == store.RoleSelfHuman || source.Role == store.RolePeerHuman) && source.FeishuMsgID == r.HumanMessageID &&
+		draft.ID == r.DraftID && draft.Role == store.RoleSelfAI && draft.FeishuMsgID == "" && draft.Content == "[未发送] "+r.Content
 }
 
 // authorize 每次审核都生成独立编号，原编号不可重复批准。

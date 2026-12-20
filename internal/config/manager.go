@@ -66,6 +66,9 @@ func (m *Manager) Update(change func(*Config) error) error {
 		return err
 	}
 	// 改绑、停用、修改提示词或团队身份后，历史授权不得复活。
+	if !next.Processing.Enabled {
+		next.Processing.AutoReplyConfirmed = false
+	}
 	if m.config.Processing != next.Processing || m.config.Runner != next.Runner || m.config.Guard != next.Guard || m.config.Listening != next.Listening || m.config.Mode != next.Mode || !reflect.DeepEqual(m.config.Feishu, next.Feishu) {
 		next.Trusted = nil
 	}

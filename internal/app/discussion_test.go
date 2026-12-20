@@ -30,7 +30,9 @@ func TestDiscussionScope(t *testing.T) {
 		c.Feishu.BotOpenID = "ou_self"
 		c.Feishu.AllowedGroups = []config.GroupEntry{{ID: "group", Enabled: true, Name: "测试群"}}
 		c.Feishu.Colleagues = []config.Colleague{{ID: "peer", Name: "对端", BotName: "对端", BotOpenID: "ou_peer"}}
+		// 真人提问允许自动发送时，未授权的机器人仍须先申请讨论。
 		c.Processing.Enabled = true
+		c.Processing.AutoReplyConfirmed = true
 		c.Processing.ProjectID = "project"
 		return nil
 	}); err != nil {

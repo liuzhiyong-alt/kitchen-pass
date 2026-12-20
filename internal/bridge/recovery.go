@@ -38,7 +38,8 @@ func (b *Bridge) progress(ctx context.Context, turn preparedTurn, e Event, res T
 	}
 	deadline, _ := ctx.Deadline()
 	state := pendingTurn{MessageID: e.MessageID, SenderID: e.SenderID, SenderType: e.SenderType, BotID: cfg.Feishu.BotOpenID, Deadline: deadline.UnixMilli()}
-	if turn.processing.Handoff {
+	// 恢复时要核对原授权，避免旧轮次继承升级后新增的外发权限。
+	if turn.processing.Handoff || turn.processing.AutoReplyConfirmed {
 		scope := inboxBinding(cfg, turn.appID)
 		state.Scope = &scope
 	}
@@ -83,7 +84,7 @@ func (b *Bridge) RestorePending(ctx context.Context) error {
 		}
 		var p pendingTurn
 		valid := json.Unmarshal([]byte(topic.T3Pending), &p) == nil && topic.T3RunID != "" && topic.T3ThreadID != "" && topic.T3Binding != ""
-		if cfg.Processing.Handoff {
+		if cfg.Processing.Handoff || cfg.Processing.AutoReplyConfirmed {
 			valid = valid && p.Scope != nil && *p.Scope == inboxBinding(cfg, b.cfg.Secrets().AppID)
 		}
 		event := Event{ThreadID: topic.FeishuThreadID, RootMessageID: topic.RootMessageID, ChatID: topic.ChatID, MessageID: p.MessageID, SenderID: p.SenderID, SenderType: p.SenderType, Mentions: []string{p.BotID}}

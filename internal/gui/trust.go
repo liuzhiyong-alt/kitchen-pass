@@ -29,7 +29,7 @@ func (a *API) trust(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if a.Ops.ConfirmTrust == nil || !a.Ops.ConfirmTrust(r.Context(), notice) {
-			fail(w, 403, "未在本机确认信任")
+			fail(w, 403, "未在本机确认机器人自动讨论")
 			return
 		}
 	}
@@ -83,5 +83,5 @@ func trustNotice(c config.Config, t config.Trust) string {
 	if group == "" || name == "" {
 		return ""
 	}
-	return fmt.Sprintf("允许 %s 在 %s (%s) 自动回复 %s (%s) 的提及。\n仅限原话题，每次讨论最多 %d 次。内容将直接发到群里，可能包含会话中的信息。\n目标项目 %s，会话 %s。信任保留至撤销或配置变更，不授予 MCP 主动发消息或 T3 工具权限。", c.Feishu.BotName, group, t.Chat, name, t.Peer, c.Guard.MaxBotTurns, c.Processing.ProjectID, c.Processing.ThreadID)
+	return fmt.Sprintf("允许 %s 在 %s (%s) 自动回复 %s (%s) 的提及。\n仅限原话题，每次讨论限 30 分钟，最多自动回复 %d 次。内容将直接发到群里，可能包含会话中的信息。\n目标项目 %s，会话 %s。授权保留至撤销或配置变更，不授予 MCP 主动发消息或 T3 工具权限。", c.Feishu.BotName, group, t.Chat, name, t.Peer, c.Guard.MaxBotTurns, c.Processing.ProjectID, c.Processing.ThreadID)
 }

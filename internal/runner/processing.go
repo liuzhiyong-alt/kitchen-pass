@@ -29,6 +29,7 @@ func RenderPrompt(template, message, sender, group, topic, history, when string)
 // BindingKey 仅标识目标，编辑提示词或停用再启用不会改变已有话题归属。
 func BindingKey(app, origin string, p config.Processing) string {
 	p.Enabled = false
+	p.AutoReplyConfirmed = false
 	data, _ := json.Marshal([]any{app, origin, p})
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
