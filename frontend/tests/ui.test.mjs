@@ -1,5 +1,5 @@
 // 使用 Node 24 与本机 Chromium 的 CDP，启动纯本地 API/SSE 测试服务，不访问飞书或 T3。
-// 运行：mise exec -- node --test internal/gui/uitest/ui.test.mjs
+// 运行：mise exec -- node --test frontend/tests/ui.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const assets = new URL('../assets/',import.meta.url);
+const assets = new URL('../',import.meta.url);
 const fixture = '<b>外部文字</b>';
 const topic = {feishu_thread_id:'topic/test',chat_id:'chat1',chat_name:'测试群',root_message_id:'om_test',topic_title:fixture,participants_summary:'成员甲',t3_thread_id:'local1',consecutive_bot_turns:4,last_duration_ms:1200,status:'escalated',updated_at:1700000000};
 const other = {...topic,feishu_thread_id:'topic2',topic_title:'另一话题',consecutive_bot_turns:1,status:'done',last_duration_ms:400};
@@ -41,7 +41,7 @@ async function serve(req,res) {
   if (!path.startsWith('/api/')) {
     const file = path === '/' ? 'index.html' : path.slice(1);
     const types = {html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8'};
-    if (!/^[a-z.]+$/.test(file)) return json({error:'not found'},404);
+    if (!/^(?:index\.html|scripts\/[a-z]+\.js|styles\/[a-z]+\.css)$/.test(file)) return json({error:'not found'},404);
     try {res.writeHead(200,{'Content-Type':types[file.split('.').pop()]});res.end(await readFile(new URL(file,assets)));} catch {res.end();} return;
   }
   requests.push({path,method:req.method,body});

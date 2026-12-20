@@ -1,5 +1,5 @@
 // 使用 Node 24 与本机 Chromium 的 CDP，启动纯本地 API/SSE 测试服务，不访问飞书或 T3。
-// 运行：node --test internal/gui/uitest/audit.test.mjs；此文件仅证明本地契约及浏览器行为。
+// 运行：node --test frontend/tests/audit.test.mjs；此文件仅证明本地契约及浏览器行为。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const assets = new URL('../assets/',import.meta.url);
+const assets = new URL('../',import.meta.url);
 const assetDir = process.env.KITCHEN_PASS_AUDIT_ASSETS;
 const fixture = '<b>外部文字</b>';
 const topic = {feishu_thread_id:'topic/test',chat_id:'chat1',chat_name:'测试群',root_message_id:'om_test',topic_title:fixture,participants_summary:'成员甲',t3_thread_id:'local1',consecutive_bot_turns:4,last_duration_ms:1200,status:'escalated',updated_at:1700000000};
@@ -48,7 +48,7 @@ async function serve(req,res) {
   if (!path.startsWith('/api/')) {
     const file = path === '/' ? 'index.html' : path.slice(1);
     const types = {html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8'};
-    if (!/^[a-z.]+$/.test(file)) return json({error:'not found'},404);
+    if (!/^(?:index\.html|scripts\/[a-z]+\.js|styles\/[a-z]+\.css)$/.test(file)) return json({error:'not found'},404);
     try {res.writeHead(200,{'Content-Type':types[file.split('.').pop()]});res.end(await readFile(assetDir ? join(assetDir,file) : new URL(file,assets)));} catch {res.end();} return;
   }
   requests.push({path,method:req.method,body});
@@ -58,7 +58,8 @@ async function serve(req,res) {
     const query=new URL(req.url,'http://localhost').searchParams;
     if(query.get('part')==='models')return failModels?json({error:'timeout'},503):json({models:[{id:'m',provider:'test',name:'Model'}]});
     if(query.get('project')==='old')return json({error:'missing'},409);
-    return json({projects:[{id:'p',name:'项目'},{id:'old',name:'归档'}],threads:[{id:'main',runtime_mode:runtimeMode}],worktrees:[]});
+    return json({projects:[{id:'p',name:'项目'},{id:'old',name:'归档'},...Array.from({length:8},(_,i)=>({id:'p'+i,name:'项目'+i}))],
+      threads:[{id:'main',runtime_mode:runtimeMode},...Array.from({length:8},(_,i)=>({id:'t'+i,name:'会话'+i,runtime_mode:'approval-required'}))],worktrees:[]});
   }
   const data = {'/api/overview':overview,'/api/topics':[topic,other],'/api/feishu':feishu,'/api/settings':settings,'/api/mcp/status':mcp,'/api/update/status':update,'/api/topics/topic%2Ftest/messages':[{role:'peer-human',sender_name:'成员甲',content:fixture,created_at:1700000000}]};
   if (req.method === 'GET' && path === '/api/feishu' && slowFeishu) await delay(500);
@@ -271,6 +272,25 @@ test('UI 审计：本地契约浏览器回归', {timeout:180000}, async t => {
   await issue('外链仅请求打开飞书开放平台',async()=>{
     await view('feishu');await click('#editFeishuBtn');await click('#feishuPlatform');
     await until(()=>requests.some(r=>r.path==='/api/app/open'&&r.body.target==='feishu'),'打开系统浏览器');
+  });
+  await issue('四种策略在候选较多时也只显示单个下拉框',async()=>{
+    await view('feishu');await click('[data-action="processing"]');
+    await waitText('#procAccess','Supervised');
+    for(const mode of ['continue','fresh','topic','new']){
+      await setInput('#procMode',mode);
+      const fixed=['continue','fresh'].includes(mode);
+      assert.equal(await evaluate('document.querySelectorAll("#processing input[type=search]").length'),0);
+      assert.equal(await visible('#procThread'),fixed);
+      assert.ok(await visible('#procProject'));
+      assert.equal(await evaluate('document.querySelector("#procModel").disabled'),fixed);
+      assert.equal(await evaluate('document.querySelector("#procWorkspace").disabled'),fixed);
+      assert.ok(await evaluate('document.querySelector("#procProject").options.length>6'));
+      if(fixed){
+        await setInput('#procThread','t7');
+        assert.equal(await evaluate('document.querySelector("#procThread").value'),'t7');
+      }
+    }
+    await click('#procClose');
   });
   await issue('主控改权后清除移交选择',async()=>{
     await view('feishu');await click('[data-action="processing"]');

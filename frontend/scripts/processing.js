@@ -38,8 +38,8 @@
         </select></label>
         <small id="procHint"></small>
         <div class="proc-grid">
-          <label>项目<input class="inp" hidden type="search" id="procFindProject" placeholder="搜索项目名或 ID" aria-label="搜索项目"><select class="inp" id="procProject"></select></label>
-          <label id="procTarget">目标会话<input class="inp" hidden type="search" id="procFindThread" placeholder="搜索会话名或 ID" aria-label="搜索会话"><select class="inp" id="procThread"></select></label>
+          <label>项目<select class="inp" id="procProject"></select></label>
+          <label id="procTarget">目标会话<select class="inp" id="procThread"></select></label>
           <label>工作区<select class="inp" id="procWorkspace">
             <option value="root">使用项目工作副本</option><option value="existing_worktree">使用指定工作副本</option>
             <option value="worktree">创建新工作树</option><option value="inherit" hidden>跟随已有会话</option>
@@ -86,11 +86,11 @@
   function options(key,items,selected,placeholder) {
     const el=field(key);
     el.replaceChildren(new Option(placeholder,''));
-    const search=field('Find'+key);
-    if(search){ search.hidden=list(items).length<6;search.value=''; }
+    // 下拉项保留短编号，区分同名项目和会话。
+    const showID=key==='Project'||key==='Thread';
     for(const item of list(items)) {
       const label=item.name||item.id;
-      const opt=new Option(search?label+' · '+item.id.slice(-6):label,item.id);
+      const opt=new Option(showID?label+' · '+item.id.slice(-6):label,item.id);
       opt.title=label+' · '+item.id;
       el.add(opt);
     }
@@ -270,11 +270,6 @@
 
   document.querySelector('[data-action="processing"]').onclick=openEditor;
   $("setupT3").addEventListener('click',openEditor);
-  // 搜索只过滤候选，不更改用户已选的稳定 ID。
-  for(const key of ['Project','Thread'])field('Find'+key).oninput=()=>{
-    const query=val('Find'+key).trim().toLowerCase();
-    for(const opt of field(key).options)opt.hidden=!!opt.value&&!opt.title.toLowerCase().includes(query);
-  };
   field('Project').onchange=()=>{field('Handoff').checked=false;return loadCatalog({...draft(),thread_id:'',worktree:'',provider:'',model:''});};
   for(const key of ['Mode','Thread','Workspace'])field(key).onchange=()=>{if(key!=='Workspace')field('Handoff').checked=false;update()};
   for(const key of ['Cancel','Close'])field(key).onclick=()=>dialog.close();

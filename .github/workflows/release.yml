@@ -33,7 +33,7 @@ jobs:
       - name: Verify browser UI on Windows
         if: matrix.platform == 'windows'
         shell: bash
-        run: mise exec -- node --test internal/gui/uitest/ui.test.mjs
+        run: mise exec -- node --test frontend/tests/ui.test.mjs
       - name: Native release build
         shell: bash
         run: mise exec -- node build/release.mjs build '${{ matrix.platform }}' '${{ matrix.arch }}' "$GITHUB_REF_NAME"

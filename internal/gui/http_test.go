@@ -68,3 +68,21 @@ func TestDecode(t *testing.T) {
 		}
 	}
 }
+
+// TestEmbeddedFrontend 验证实际嵌入资源可读，测试脚本及 Go 源码不随页面暴露。
+func TestEmbeddedFrontend(t *testing.T) {
+	h := Assets()
+	for path, kind := range map[string]string{"/": "text/html", "/scripts/api.js": "javascript", "/scripts/render.js": "javascript", "/scripts/app.js": "javascript", "/scripts/events.js": "javascript", "/scripts/processing.js": "javascript", "/styles/app.css": "text/css", "/styles/processing.css": "text/css", "/tests/ui.test.mjs": "", "/embed.go": ""} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if kind == "" {
+			if w.Code != 404 {
+				t.Errorf("不应对外提供 %s，实际 %d", path, w.Code)
+			}
+			continue
+		}
+		if w.Code != 200 || w.Body.Len() == 0 || !strings.Contains(w.Header().Get("Content-Type"), kind) {
+			t.Errorf("资源 %s 状态 %d 类型 %s", path, w.Code, w.Header().Get("Content-Type"))
+		}
+	}
+}

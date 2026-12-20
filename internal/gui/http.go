@@ -1,20 +1,17 @@
 package gui
 
 import (
-	"embed"
 	"encoding/json"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
 	"sync"
 	"time"
-)
 
-//go:embed assets/*
-var assets embed.FS
+	"github.com/liuzhiyong-alt/kitchen-pass/frontend"
+)
 
 // Events 将状态变化分发给同源 SSE 客户端，不缓存历史事件。
 type Events struct {
@@ -70,11 +67,7 @@ func (e *Events) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // Assets 返回正式静态界面文件，不包含原型演示数据。
 func Assets() http.Handler {
-	root, err := fs.Sub(assets, "assets")
-	if err != nil {
-		panic(err)
-	}
-	return http.FileServer(http.FS(root))
+	return http.FileServer(http.FS(frontend.Assets))
 }
 
 // LocalOnly 限制本地管理面访问，拒绝非 loopback、DNS 重绑定和跨来源请求。
