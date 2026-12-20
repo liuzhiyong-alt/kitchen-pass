@@ -6,6 +6,7 @@
   <key>CFBundleDisplayName</key><string>Kitchen Pass</string>
   <key>CFBundleIdentifier</key><string>com.kitchenpass.app</string>
   <key>CFBundleExecutable</key><string>kitchen-pass</string>
+  <key>CFBundleIconFile</key><string>KitchenPass.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>@VERSION@</string>
   <key>CFBundleVersion</key><string>@VERSION@</string>

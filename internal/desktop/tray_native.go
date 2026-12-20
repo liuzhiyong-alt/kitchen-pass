@@ -3,6 +3,8 @@
 package desktop
 
 import (
+	"image/color"
+	"runtime"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -25,7 +27,8 @@ func (h *nativeHost) bindTray(mcpAddress func() string) {
 	menu.AddSeparator()
 	menu.Add("退出").OnClick(func(*application.Context) { h.requestQuit() })
 	h.tray = h.app.SystemTray.New()
-	h.tray.SetIcon(trayIcon(h.last)).SetMenu(menu)
+	h.setTrayIcon(h.last)
+	h.tray.SetMenu(menu)
 	h.tray.SetTooltip(h.last.Tooltip)
 	h.tray.OnClick(h.show).OnRightClick(h.tray.OpenMenu)
 }
@@ -53,7 +56,7 @@ func (h *nativeHost) updateTray(next Status) {
 		return
 	}
 	if next.MCPOnly != h.last.MCPOnly || next.Listening != h.last.Listening || next.Connected != h.last.Connected {
-		h.tray.SetIcon(trayIcon(next))
+		h.setTrayIcon(next)
 	}
 	h.summary.SetLabel(next.Summary)
 	h.pause.SetLabel(next.pauseLabel()).SetEnabled(!next.MCPOnly && h.hooks.PauseOrResume != nil)
@@ -68,4 +71,13 @@ func versionLabel(version string) string {
 		return "Kitchen Pass"
 	}
 	return "版本 " + version
+}
+
+// setTrayIcon 更新原生模板或同时替换 Windows 两种主题的图标，避免切换主题后显示旧状态。
+func (h *nativeHost) setTrayIcon(s Status) {
+	if runtime.GOOS == "darwin" {
+		h.tray.SetTemplateIcon(trayIcon(s))
+		return
+	}
+	h.tray.SetIcon(trayIcon(s)).SetDarkModeIcon(renderTray(s, color.RGBA{255, 255, 255, 255}))
 }

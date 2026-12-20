@@ -1,7 +1,7 @@
 // 原生发布构建与静态 Feed 生成，共用版本、资产名称及大小校验规则。
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createReadStream, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -44,6 +44,10 @@ function build(platform, arch, rawVersion) {
   // 仅清理本次构建的 dist 产物，不触及已安装应用。
   rmSync(bundle, { recursive: true, force: true });
   mkdirSync(join(bundle, 'Contents', 'MacOS'), { recursive: true });
+  // 图标必须在签名前放入资源目录，由签名覆盖。
+  const resources = join(bundle, 'Contents', 'Resources');
+  mkdirSync(resources, { recursive: true });
+  copyFileSync(join(root, 'build/darwin/KitchenPass.icns'), join(resources, 'KitchenPass.icns'));
   writeFileSync(join(bundle, 'Contents', 'Info.plist'), readFileSync(join(root, 'build/darwin/Info.plist'), 'utf8').replaceAll('@VERSION@', version));
   run('go', ['build', '-trimpath', '-tags', 'production', '-ldflags', ldflags, '-o', exe, '.'], { env });
   run('codesign', ['--force', '--sign', '-', bundle]);
