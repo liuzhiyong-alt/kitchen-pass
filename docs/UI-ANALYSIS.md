@@ -12,7 +12,7 @@ Agent 可预览整批配置。在原生窗口显示目标、成员和护栏的�
 
 普通草稿保留确认发送和拒绝。可连续讨论的机器人追问增加「本话题连续讨论」，原生窗口列出目标、内容、时限与上限。总览显示正在讨论的对象、话题、剩余次数、时间和停止入口。审批过期与送达未知分开展示。
 
-> 基于本机运行的 Magpie 桌面端实拍（`877×677`）与源码 `internal/gui/assets/app.css`、`index.html` 提取的像素级设计语言，用于指导 **Kitchen Pass** 桌面控制台原型与正式 Wails v3 前端实现。历史基线见 [交互原型](./prototype/index.html)。当前采用 A 方案，见[正式浅色界面](evidence/native-a/message.png)和[深色界面](evidence/native-a/dark.png)。
+> 基于本机运行的 Magpie 桌面端实拍（`877×677`）与源码 `frontend/styles/app.css`、`index.html` 提取的像素级设计语言，用于指导 **Kitchen Pass** 桌面控制台原型与正式 Wails v3 前端实现。历史基线见 [交互原型](./archive/prototype/index.html)。当前采用 A 方案，见[正式浅色界面](evidence/native-a/message.png)和[深色界面](evidence/native-a/dark.png)。
 
 ---
 
@@ -53,7 +53,7 @@ Agent 可预览整批配置。在原生窗口显示目标、成员和护栏的�
 
 ## 3. V0.1 优化规范（待预览）
 
-保留紧凑比例、五页、黑白开关、列表和表格、轻量动效。采用 [A 原生克制](prototype/palettes/index.html?theme=A)。石墨主操作、中性灰选中底，系统蓝只用于键盘焦点。覆盖总览、展开话题、飞书与团队、凭证及消息处理弹窗、深色设置。原型和已实现截图分别标注。
+保留紧凑比例、五页、黑白开关、列表和表格、轻量动效。采用 [A 原生克制](archive/prototype/palettes/index.html?theme=A)。石墨主操作、中性灰选中底，系统蓝只用于键盘焦点。覆盖总览、展开话题、飞书与团队、凭证及消息处理弹窗、深色设置。原型和已实现截图分别标注。
 
 | 语义 | 浅色 | 深色 |
 |---|---|---|

@@ -1,0 +1,56 @@
+2026-12-20 目录迁移、原生下拉及安装说明
+修复前
+四种策略在候选较多时也只显示单个下拉框 Expected values to be strictly equal:
+
+2 !== 0
+修复后
+  ✔ 四种策略在候选较多时也只显示单个下拉框 (154.295417ms)
+ℹ tests 48
+ℹ suites 0
+ℹ pass 48
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 30976.908709
+go test -race -count=1 ./...
+ok  	github.com/liuzhiyong-alt/kitchen-pass	6.476s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/build/icons	3.424s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	4.948s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/appdir	5.377s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/autostart	4.395s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/bridge	7.462s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/config	5.335s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/desktop	6.071s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/feishu	1.742s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/gui	5.605s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/mcpserver	6.455s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/runner	10.566s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/singleinstance	4.767s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/store	4.071s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/update	10.018s
+go vet ./... exit 0
+headless packages passed 15
+HTTP 200 /api/update/status
+MCP 初始化、11 项工具发现、配置预览及无界面写入拒绝、通讯录读取通过
+MCP 外发请求需本地确认，拒绝后未发送
+HTTP 200 /api/mcp/status
+实际监听端口切换通过
+应用退出状态 0
+Mac installed assets
+frontend/index.html 200 match
+frontend/scripts/api.js 200 match
+frontend/scripts/app.js 200 match
+frontend/scripts/events.js 200 match
+frontend/scripts/processing.js 200 match
+frontend/scripts/render.js 200 match
+frontend/styles/app.css 200 match
+frontend/styles/processing.css 200 match
+Windows src-layout 测试回报：同源原生冒烟退出 0，正式进程下处理脚本和样式 200、与源码一致，31 项目、30 模型，配置与凭证哈希不变。
+独立构建的 macOS 应用离线冒烟（本地构建标识 0.0.0）
+HTTP 200 /api/update/status
+MCP 初始化、11 项工具发现、配置预览及无界面写入拒绝、通讯录读取通过
+MCP 外发请求需本地确认，拒绝后未发送
+HTTP 200 /api/mcp/status
+实际监听端口切换通过
+应用退出状态 0

@@ -1,6 +1,6 @@
 # T3 消息处理的执行权限
 
-范围为本机 T3 Code Beta 0.1.16 与 Codex CLI 0.179.0。当前结论是可以浏览和配置目标，执行遵循 T3 原生权限。[消息处理原型](prototype/palettes/index.html)以暂停状态展示。未连接飞书，未向日常会话发消息。
+范围为本机 T3 Code Beta 0.1.16 与 Codex CLI 0.179.0。当前结论是可以浏览和配置目标，执行遵循 T3 原生权限。[消息处理原型](archive/prototype/palettes/index.html)以暂停状态展示。未连接飞书，未向日常会话发消息。
 
 ## 三个不同的权限问题
 

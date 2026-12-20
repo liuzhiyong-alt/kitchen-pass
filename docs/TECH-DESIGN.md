@@ -8,7 +8,7 @@
 
 > **V0.1 修订** [交付计划](IMPLEMENTATION.md)与[执行契约](#t3-execution)优先于初期示例和远期架构。产品能力以验收证据为准。
 
-> **文档状态**：已对齐确认版 [UI 原型](./prototype/index.html)、[原型截图](./prototype/README.md)、UI 规范（[UI-ANALYSIS.md](./UI-ANALYSIS.md)）与产品设计（[DESIGN.md](./DESIGN.md)）。本文档为最终技术方案及 Phase 1 工程实施依据；技术实现细节以本文档为准。\
+> **文档状态**：已对齐确认版 [UI 原型](./archive/prototype/index.html)、[原型截图](./archive/prototype/README.md)、UI 规范（[UI-ANALYSIS.md](./UI-ANALYSIS.md)）与产品设计（[DESIGN.md](./DESIGN.md)）。本文档为最终技术方案及 Phase 1 工程实施依据；技术实现细节以本文档为准。\
 > **实现状态**：本文件保留原始目标设计。已实现内容、验证证据、T3 原生权限、外发原生确认和暂未开放的 LAN/自动安装功能，见 [开发验收记录](ACCEPTANCE.md)。
 > **核心定位**：面向小型研发团队（5 人左右）的跨平台轻量桌面托盘应用。**无用户体系、无需登录**，单进程整合「Wails v3 桌面界面 + 飞书长连接监听 + 本地 Streamable HTTP MCP + T3 Code 执行桥接 + 自动检测与原地热更新」，整体工程架构深度参考 **Magpie**。
 
@@ -71,7 +71,7 @@ flowchart TB
 |---|---|---|
 | 语言与运行时 | **Go 1.26+** | 与 Magpie 保持一致（`go 1.26`），单二进制交付、goroutine 天然契合飞书 3 秒异步响应、跨平台编译简单 |
 | 桌面壳与托盘 | **Wails v3** (`github.com/wailsapp/wails/v3`) | 原生 WebView（macOS WebKit / Windows WebView2）+ 原生菜单栏/系统托盘，包体约 15–25MB |
-| 前端界面 | **原生 HTML/CSS/JS + `//go:embed`** | 像素级复刻 [UI-ANALYSIS.md](./UI-ANALYSIS.md) 与 [prototype/index.html](./prototype/index.html)，零 Node/Webpack 构建负担 |
+| 前端界面 | **原生 HTML/CSS/JS + `//go:embed`** | 像素级复刻 [UI-ANALYSIS.md](./UI-ANALYSIS.md) 与 [archive/prototype/index.html](./archive/prototype/index.html)，零 Node/Webpack 构建负担 |
 | 飞书 SDK | **`github.com/larksuite/oapi-sdk-go/v3`** | 官方支持 WebSocket 长连接（`larkws.NewClient`），自动维护 `tenant_access_token` |
 | 本地数据库 | **`modernc.org/sqlite`**（纯 Go，零 CGO） | 跨平台交叉编译无痛，存储话题映射、消息去重、活动日志、MCP 调用记录 |
 | 系统调用 | **`golang.org/x/sys/unix` & `windows`** | macOS `RenamexNp(RENAME_SWAP)`、Windows `MoveFileEx`、文件锁与注册表自启 |
@@ -405,10 +405,15 @@ kitchen-pass/
 │   ├── DESIGN.md              # 产品与体验设计文档
 │   ├── UI-ANALYSIS.md         # Magpie UI 像素级规范
 │   ├── TECH-DESIGN.md         # 本文档（最终技术方案）
-│   └── prototype/
-│       ├── index.html         # 已确认的交互原型（开发期对照基准）
-│       ├── README.md          # 原型截图索引
-│       └── screenshots/      # 确认版页面截图
+│   ├── decisions.tsv          # 工程决策
+│   ├── evidence/              # 本轮验收记录
+│   └── archive/               # 原型与历史验收资料
+├── frontend/
+│   ├── index.html             # 桌面入口
+│   ├── embed.go               # 仅嵌入运行资源
+│   ├── styles/                # 页面样式
+│   ├── scripts/               # 页面交互与 HTTP / SSE 客户端
+│   └── tests/                 # 浏览器测试
 ├── internal/
 │   ├── appdir/                # 跨平台配置目录与便携模式路径解析
 │   ├── config/                # config.json / secrets.json 原子读写与脱敏导入导出
@@ -420,8 +425,9 @@ kitchen-pass/
 │   ├── update/                # Feed 检测、SHA-256 校验、darwin RENAME_SWAP / win MoveFileEx
 │   ├── autostart/             # macOS LaunchAgent / Windows 注册表自启
 │   ├── singleinstance/        # 单实例锁与已有实例窗口唤醒
-│   └── gui/                   # Wails v3 托盘/窗口管理、HTTP /api/* + SSE、//go:embed assets
-│       └── assets/            # 正式前端页面（基于 docs/prototype/index.html 接入真实 API & SSE）
+│   ├── app/                   # 服务装配及生命周期
+│   ├── desktop/               # Wails v3 窗口和托盘
+│   └── gui/                   # 本机 HTTP、SSE 与前端资源挂载
 └── build/                     # macOS Info.plist、托盘模板图标、Windows .ico 与清单
 ```
 

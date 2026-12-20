@@ -1,5 +1,12 @@
 # 开发验收记录
 
+## 2026-12-20 前端目录与下拉选择
+
+- 项目与会话统一使用单个原生下拉框。新增用例先在旧行为下检出两个搜索框，再验证四种策略、大量候选、会话切换和模型、工作区继承。协作群及话题搜索保留。
+- Go 竞态与 headless 各 15 个包通过，静态检查通过。Node 共 48 项通过、0 跳过。离线冒烟验证 MCP 工具和拒绝外发。
+- 独立源码快照按 README 以本地版本号 0.0.0 构建 macOS arm64 和 Windows amd64。Mac 通过签名验证，有 SDK 部署版本链接警告。Windows PE 资源校验通过。没有创建发布版本。
+- Mac 更新后回读 8 个嵌入资源，内容与源码一致，配置校验不变。Windows 同源原生冒烟通过，安装实例回读新路径下的处理脚本和样式，与源码一致。未外发飞书消息。
+
 ## 2026-12-20 目录、群成员导入与话题移交
 
 [脱敏记录](evidence/routing-20261220.txt) 区分真实隔离 T3、协议测试和本机只读检查。无真实飞书外发。
@@ -98,17 +105,17 @@
 
 只读复查飞书可运行 `KP_TEST_FEISHU_READONLY_DIR="$HOME/Library/Application Support/kitchen-pass" mise exec -- go test ./internal/feishu -run TestLiveTeamReadOnly -count=1 -v`。默认检查所选目录的应用及已启用群。可设置 `KP_TEST_FEISHU_READONLY_CHAT` 仅检查指定的已发现群，无需启用群，不输出凭证和成员身份。核验群为 0 时不能认定成员权限通过。
 
-复跑本地回归时设置 `KITCHEN_PASS_OFFLINE_BINARY` 为新构建的程序绝对路径，`CHROMIUM_PATH` 为浏览器路径。执行 `mise exec -- go test -race ./...`、`mise exec -- go vet ./...` 和 `node --test internal/gui/uitest/*.mjs build/*.test.mjs`。隔离测试另需在临时进程设置 KP_TEST_T3_ORIGIN、KP_TEST_T3_TOKEN、KP_TEST_T3_PROJECT、KP_TEST_T3_PROVIDER 和 KP_TEST_T3_MODEL，运行 `go test ./internal/app ./internal/runner -run TestIsolated -count=1 -v`。工作树另设 KP_TEST_WORKTREE=1，共享会话设 KP_TEST_QUEUE_THREAD，审批重开设 KP_TEST_APPROVAL=1，已有待批轮次设 KP_TEST_T3_THREAD 和 KP_TEST_T3_RUN。审批用例需在 T3 人工核对临时仓库的测试命令。仅可指向专用测试实例，运行会消耗模型用量，勿记录令牌。
+复跑本地回归时设置 `KITCHEN_PASS_OFFLINE_BINARY` 为新构建的程序绝对路径，`CHROMIUM_PATH` 为浏览器路径。执行 `mise exec -- go test -race ./...`、`mise exec -- go vet ./...` 和 `node --test frontend/tests/*.mjs build/*.test.mjs`。隔离测试另需在临时进程设置 KP_TEST_T3_ORIGIN、KP_TEST_T3_TOKEN、KP_TEST_T3_PROJECT、KP_TEST_T3_PROVIDER 和 KP_TEST_T3_MODEL，运行 `go test ./internal/app ./internal/runner -run TestIsolated -count=1 -v`。工作树另设 KP_TEST_WORKTREE=1，共享会话设 KP_TEST_QUEUE_THREAD，审批重开设 KP_TEST_APPROVAL=1，已有待批轮次设 KP_TEST_T3_THREAD 和 KP_TEST_T3_RUN。审批用例需在 T3 人工核对临时仓库的测试命令。仅可指向专用测试实例，运行会消耗模型用量，勿记录令牌。
 
 > 历史基线。下文强制只读限制属于旧版，当前方案以[原生授权决策](T3-PERMISSIONS.md)和[交付计划](IMPLEMENTATION.md)为准。
 
 ## V0.1 前置验证
 
-[本机 T3 0.1.16 验证记录](T3-VERIFICATION.md) · [脱敏结果](evidence/t3-0.1.16.txt) · [后续验收清单](IMPLEMENTATION.md)。隔离实例已验证会话和工作区能力，未验证 Kitchen Pass 自动执行。下文保留此前各平台的历史结果与限制。
+[本机 T3 0.1.16 验证记录](T3-VERIFICATION.md) · [脱敏结果](archive/evidence/t3-0.1.16.txt) · [后续验收清单](IMPLEMENTATION.md)。隔离实例已验证会话和工作区能力，未验证 Kitchen Pass 自动执行。下文保留此前各平台的历史结果与限制。
 
 ## 历史实现
 
-基准：`e77bea1`（确认版设计与静态原型）。正式界面使用原型的视觉语言和五页结构，原型已归档至 `docs/prototype/index.html`。所有数据来自运行中的 Go 后端，初始状态不填充展示用假数据。
+基准：`e77bea1`（确认版设计与静态原型）。正式界面使用原型的视觉语言和五页结构，原型已归档至 `docs/archive/prototype/index.html`。所有数据来自运行中的 Go 后端，初始状态不填充展示用假数据。
 
 | 模块 | 实现及验收范围 |
 |---|---|
@@ -129,7 +136,7 @@
 mise install
 mise exec -- go test ./... -count=1 -timeout=60s
 mise exec -- go vet ./...
-mise exec -- node --test internal/gui/uitest/ui.test.mjs build/release.test.mjs
+mise exec -- node --test frontend/tests/ui.test.mjs build/release.test.mjs
 ```
 
 Windows 实际应用验收（使用临时离线数据目录，不读写真实协作配置）：
@@ -139,7 +146,7 @@ mise exec -- go build -o dist/kitchen-pass-dev.exe .
 mise exec -- node scripts/smoke.mjs dist/kitchen-pass-dev.exe
 mise exec -- go run -tags desktop_smoke ./internal/desktop/smoke
 mise exec -- go build -tags desktop_evidence -o dist/kitchen-pass-native-smoke.exe .
-mise exec -- node scripts/native-smoke.mjs dist/kitchen-pass-native-smoke.exe docs/evidence/native
+mise exec -- node scripts/native-smoke.mjs dist/kitchen-pass-native-smoke.exe docs/archive/evidence/native
 ```
 
 `desktop_evidence` 只用于离线测试，会为本次 WebView2 进程打开本机调试端口。普通构建与发布脚本不使用该标签。
@@ -147,10 +154,10 @@ mise exec -- node scripts/native-smoke.mjs dist/kitchen-pass-native-smoke.exe do
 | 验收 | 状态 | 证据 |
 |---|---|---|
 | Go 全仓测试与 vet | VERIFIED | 上述 Go 命令，真实临时 SQLite 与本地测试 HTTP/TLS 服务 |
-| Chromium 五页、输入交互、SSE、失败反馈、脱敏 | VERIFIED | `internal/gui/uitest/ui.test.mjs`（API 契约替身） |
+| Chromium 五页、输入交互、SSE、失败反馈、脱敏 | VERIFIED | `frontend/tests/ui.test.mjs`（API 契约替身） |
 | Feed 生成与无效版本/资产拒绝 | VERIFIED | `build/release.test.mjs` |
 | 实际 Go 二进制 HTTP、四工具 MCP、发送审批拒绝、端口重绑、退出 | VERIFIED | `scripts/smoke.mjs`，无真实外发 |
-| Windows Wails WebView2 五页、主题持久化、真实审批卡片与拒绝、二次启动唤醒 | VERIFIED | `scripts/native-smoke.mjs`、[原生截图](evidence/native/)；离线测试数据 |
+| Windows Wails WebView2 五页、主题持久化、真实审批卡片与拒绝、二次启动唤醒 | VERIFIED | `scripts/native-smoke.mjs`、[原生截图](archive/evidence/native/)；离线测试数据 |
 | Windows 关窗驻留、呼出、正常退出 | VERIFIED | `internal/desktop/smoke/main.go`；实际 WebView2 窗口 |
 | Windows 发布构建 0.1.0 与离线烟测 | VERIFIED | `dist/kitchen-pass-windows-amd64.exe`（本地生成，不入 Git） |
 | GitHub Release 工作流 | INCONCLUSIVE | 配置从 `mise.toml` 安装 Go/Node，并运行 Go、vet、Windows Chromium 和 Feed 测试；未推送标签或执行流水线 |
@@ -159,7 +166,7 @@ mise exec -- node scripts/native-smoke.mjs dist/kitchen-pass-native-smoke.exe do
 | 真实飞书应用凭证、群权限、文档接入、Bot 对话 | INCONCLUSIVE | 未取得专门的联调应用和群授权；没有发送真实消息 |
 | 真实本机 T3 MCP 发现 | VERIFIED（发现），INCONCLUSIVE（鉴权） | 临时数据目录中的开发构建运行 `POST /api/health/recheck`，真实发现本机端口 3773，三次直接 HTTP 连接均返回 T3 MCP HTTP 401；未获取或打印凭据 |
 | T3 自动只读查证及跨设备执行 | NOT VERIFIED | 当前 T3 的权限模型未提供可证明的强制只读执行接缝；主动拒绝 |
-| Windows 原生确认按钮（拒绝、接受、取消） | VERIFIED | `mise exec -- go run -tags desktop_smoke ./internal/desktop/smoke`；真实 Win32 测试窗口默认按钮为 No，接受/拒绝/取消均有正确返回。仅测试本进程模拟确认，不连接消息或更新业务；[原始输出](evidence/native-confirm-results.txt) |
+| Windows 原生确认按钮（拒绝、接受、取消） | VERIFIED | `mise exec -- go run -tags desktop_smoke ./internal/desktop/smoke`；真实 Win32 测试窗口默认按钮为 No，接受/拒绝/取消均有正确返回。仅测试本进程模拟确认，不连接消息或更新业务；[原始输出](archive/evidence/native-confirm-results.txt) |
 | 系统通知实际投递、真实批准外发与升级安装 | INCONCLUSIVE | 原生确认本身已实测；没有实际发送通知、外部消息或安装更新 |
 | Race detector | INCONCLUSIVE | 当前 Windows 未配置 CGO C 编译器 |
 
@@ -173,7 +180,7 @@ mise exec -- node scripts/native-smoke.mjs dist/kitchen-pass-native-smoke.exe do
 - Windows 使用原生标题栏。系统桌面通知已接入 Wails 的原生通知服务，默认关闭且不显示外部正文，实际操作系统权限和投递未实测。OAuth 个人授权、记忆窗口尺寸/页面、远程 Web 模式、自动设备路由以及 P1 外观增强没有完整落地；不能将本次开发标为全部设计需求已通过。
 - 原生 WebView2 烟测在退出时出现 Chromium `Failed to unregister class Chrome_WidgetWin_0. Error = 1412` 日志，应用退出码为 0。该日志尚未在不同 WebView2 版本复核。
 
-主控工作轨迹见 [decisions.tsv](../decisions.tsv)。原始测试输出见 [test-results.txt](evidence/test-results.txt) 与 [native-results.txt](evidence/native-results.txt)。[契约替身截图](evidence/contract/) 使用明确的本地测试数据，与真实原生离线截图分开保存。
+主控工作轨迹见 [decisions.tsv](decisions.tsv)。原始测试输出见 [test-results.txt](archive/evidence/test-results.txt) 与 [native-results.txt](archive/evidence/native-results.txt)。[契约替身截图](archive/evidence/contract/) 使用明确的本地测试数据，与真实原生离线截图分开保存。
 
 ## 独立评审及处理
 
@@ -197,11 +204,11 @@ Gemini 4 Neon High 在 `546ac96` 独立复跑 Go 全包、vet、Node 三项测�
 
 Gemini 4 Neon High 对 `5a64cc6` 独立复跑 Go、vet、Node、离线烟测，均通过，但发现 Windows 原生确认的阻断：Wails beta.24 的 Question 回调只比较 `Yes`/`No` 英文标签，中文标签无法触发任何回调，默认焦点错误。该版本的复核结论为 NOT VERIFIED，不能作为最终验收通过。
 
-- Windows 改用 Win32 `MessageBox` 的数值结果和 `MB_DEFBUTTON2`，不依赖本地化标签；真实测试窗口验证 No、Yes、默认焦点及取消后不重复弹框，见 [native-confirm-results.txt](evidence/native-confirm-results.txt)。仅操作独立烟测进程内的指定测试窗口。
+- Windows 改用 Win32 `MessageBox` 的数值结果和 `MB_DEFBUTTON2`，不依赖本地化标签；真实测试窗口验证 No、Yes、默认焦点及取消后不重复弹框，见 [native-confirm-results.txt](archive/evidence/native-confirm-results.txt)。仅操作独立烟测进程内的指定测试窗口。
 - macOS 确认窗口互斥保持到实际关闭回调，而非 HTTP 请求取消，仍待 macOS 实机验证。关联 MacBook Pro 环境未响应。
 - 更新安装在原生确认前及确认后均检查忙碌状态；护栏提及标签不再为空，历史中本机 Bot 缺少姓名时回退配置名称。
 - 飞书连接测试和同步团队仍串行持有配置事务锁以避免凭证或群配置在应用结果时变化，可能延迟其他设置操作，保留为已知低优先级权衡。
-- 所有 Go、vet、Node 与 Windows 发布构建离线烟测重新通过，最终产物校验值见 [test-results.txt](evidence/test-results.txt) 的原生确认修复后回归。
+- 所有 Go、vet、Node 与 Windows 发布构建离线烟测重新通过，最终产物校验值见 [test-results.txt](archive/evidence/test-results.txt) 的原生确认修复后回归。
 
 - 第三次独立复核由 Gemini 4 Neon High 在 `7f337e3` 完成，结论 VERIFIED。独立复跑 `go test -v -count=1 ./internal/desktop ./internal/gui` 和 `go run -tags desktop_smoke ./internal/desktop/smoke` 均退出 0，真实原生确认的 Yes、No、默认拒绝及取消测试通过，未发现新 Windows 阻断。
 - macOS 静态复核发现，Wails Sheet 若通过非按钮方式关闭且未派发回调，可能持续保持确认互斥直到应用重启；仍需 macOS 实机复验。该情形不会授权外发或安装。
