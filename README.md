@@ -176,7 +176,7 @@ Intel Mac 将第一条命令中的 `arm64` 换成 `amd64`，Windows ARM 将第�
 
 - [frontend](frontend/) 存放页面、样式、脚本与浏览器测试，Go 直接嵌入静态资源。无需打包前端依赖。
 - [internal](internal/) 存放 Go 业务代码。[desktop](internal/desktop/) 管理 Wails 窗口和托盘，[gui](internal/gui/) 提供本机 HTTP 接口与事件推送。
-- [构建脚本](build/) · [测试脚本](scripts/) · [Agent 操作说明](.agents/skills/kitchen-pass/SKILL.md) · [产品设计](docs/DESIGN.md) · [技术设计](docs/TECH-DESIGN.md) · [验收记录](docs/ACCEPTANCE.md) · [开发决策](docs/decisions.tsv)
+- [构建脚本](build/) · [测试脚本](scripts/) · [Agent 操作说明](.agents/skills/kitchen-pass/SKILL.md) · [产品设计](docs/DESIGN.md) · [技术设计](docs/TECH-DESIGN.md) · [验收记录](docs/ACCEPTANCE.md) · [T3 权限](docs/T3-PERMISSIONS.md) · [界面规范](docs/UI-ANALYSIS.md)
 
 ```sh
 mise exec -- go test -race ./...

@@ -1,10 +1,10 @@
 # T3 消息处理的执行权限
 
-范围为本机 T3 Code Beta 0.1.16 与 Codex CLI 0.179.0。当前结论是可以浏览和配置目标，执行遵循 T3 原生权限。[消息处理原型](archive/prototype/palettes/index.html)以暂停状态展示。未连接飞书，未向日常会话发消息。
+以下权限行为在 T3 Code Beta 0.1.16 和 Codex CLI 0.179.0 上验证。更换提供商或版本后需重新核对。
 
 ## 三个不同的权限问题
 
-1. **能不能发起一轮任务**。在[隔离实例实测](T3-VERIFICATION.md)中，Read only 令牌可查询会话，launch 和 send 均返回 capability_denied。Supervised 能启动任务，向 full-access 会话发送时返回 runtime_mode_escalation_denied。选择一个已置顶会话不会改变授权。参见 [T3 外部接入说明](https://github.com/pingdotgg/t3code/blob/main/docs/user/outside-agents.md)。
+1. **能不能发起一轮任务**。在隔离实例测试中，Read only 令牌可查询会话，launch 和 send 均返回 capability_denied。Supervised 能启动任务，向 full-access 会话发送时返回 runtime_mode_escalation_denied。选择一个已置顶会话不会改变授权。参见 [T3 外部接入说明](https://github.com/pingdotgg/t3code/blob/main/docs/user/outside-agents.md)。
 2. **这一轮默认能做什么**。本机 app.asar 中检索 codexRuntimeModeTurnDefaults 可见下表。紧随其后的参数合并逻辑在未显式提供 approvalPolicy 或 sandboxPolicy 时才采用相应默认值。这是安装包静态证据，尚未证明外部 MCP 调用者能设置这些字段，也不能证明实际每轮都采用默认值。其他提供商须单独验证。
 3. **工具实际能读写什么**。临时 CODEX_HOME 和临时工作目录下运行 codex sandbox，显式设置 sandbox_mode 为 read-only。工作目录内和父目录的两个自建标记文件都可读，新建文件和连接测试用本机 TCP 监听端口均返回 EPERM。仅测了独立 CLI 的命令沙箱，未覆盖 T3、模型请求、外部 MCP、审批提升或子任务。全新上下文也不会隔离磁盘文件。
 

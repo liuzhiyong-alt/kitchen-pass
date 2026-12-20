@@ -6,11 +6,7 @@
 - 机器人追问仅向受信入站身份生成结构化提及。可选原生授权绑定应用、群、话题、根消息、对端和处理配置。最多持续 30 分钟且受本机轮次设置限制。发送前再次检查授权并扣减次数。普通文本、超过 1200 字的回复、跨对端消息、护栏和 MCP 发送不走自动授权。平台送达未知时不自动重发。
 - 本机发出结论后停止授权。对端没有收到未提及自己的消息时，仍可通过 MCP 主动读原话题。主动查询无需向飞书再次发消息。
 
-> **V0.1 修订** [交付计划](IMPLEMENTATION.md)与[执行契约](#t3-execution)优先于初期示例和远期架构。产品能力以验收证据为准。
-
-> **文档状态**：已对齐确认版 [UI 原型](./archive/prototype/index.html)、[原型截图](./archive/prototype/README.md)、UI 规范（[UI-ANALYSIS.md](./UI-ANALYSIS.md)）与产品设计（[DESIGN.md](./DESIGN.md)）。本文档为最终技术方案及 Phase 1 工程实施依据；技术实现细节以本文档为准。\
-> **实现状态**：本文件保留原始目标设计。已实现内容、验证证据、T3 原生权限、外发原生确认和暂未开放的 LAN/自动安装功能，见 [开发验收记录](ACCEPTANCE.md)。
-> **核心定位**：面向小型研发团队（5 人左右）的跨平台轻量桌面托盘应用。**无用户体系、无需登录**，单进程整合「Wails v3 桌面界面 + 飞书长连接监听 + 本地 Streamable HTTP MCP + T3 Code 执行桥接 + 自动检测与原地热更新」，整体工程架构深度参考 **Magpie**。
+本文包含早期接口示例和设计目标。接入 T3 时以[执行契约](#t3-execution)和[权限说明](T3-PERMISSIONS.md)为准。已验证的功能范围见[验收记录](ACCEPTANCE.md)。
 
 ---
 
@@ -71,7 +67,7 @@ flowchart TB
 |---|---|---|
 | 语言与运行时 | **Go 1.26+** | 与 Magpie 保持一致（`go 1.26`），单二进制交付、goroutine 天然契合飞书 3 秒异步响应、跨平台编译简单 |
 | 桌面壳与托盘 | **Wails v3** (`github.com/wailsapp/wails/v3`) | 原生 WebView（macOS WebKit / Windows WebView2）+ 原生菜单栏/系统托盘，包体约 15–25MB |
-| 前端界面 | **原生 HTML/CSS/JS + `//go:embed`** | 像素级复刻 [UI-ANALYSIS.md](./UI-ANALYSIS.md) 与 [archive/prototype/index.html](./archive/prototype/index.html)，零 Node/Webpack 构建负担 |
+| 前端界面 | 原生 HTML、CSS 和 JavaScript | Go 通过 `go:embed` 嵌入 [frontend](../frontend/)，交互规则见[界面规范](UI-ANALYSIS.md)。 |
 | 飞书 SDK | **`github.com/larksuite/oapi-sdk-go/v3`** | 官方支持 WebSocket 长连接（`larkws.NewClient`），自动维护 `tenant_access_token` |
 | 本地数据库 | **`modernc.org/sqlite`**（纯 Go，零 CGO） | 跨平台交叉编译无痛，存储话题映射、消息去重、活动日志、MCP 调用记录 |
 | 系统调用 | **`golang.org/x/sys/unix` & `windows`** | macOS `RenamexNp(RENAME_SWAP)`、Windows `MoveFileEx`、文件锁与注册表自启 |
@@ -279,7 +275,7 @@ type AgentRunner interface {
 
 ### 6.2 V0.1 执行契约
 
-[T3 实测](T3-VERIFICATION.md)与[产品配置](DESIGN.md#message-processing)分别定义能力边界和用户选择。第 3 节为初期示例，迁移以本节为准。
+[T3 权限说明](T3-PERMISSIONS.md)与[产品配置](DESIGN.md#message-processing)分别定义能力边界和用户选择。第 3 节为初期示例，迁移以本节为准。
 
 1. **发现与授权**。校验本机 `~/.t3/userdata/server-runtime.json` 的进程与 loopback origin，覆盖地址也仅限本机。该文件不提供授权。按服务公布的 OAuth 元数据使用 PKCE、state 和本机回调，凭证单独保管、可撤销，禁止导出和日志回显。区分不可达、未授权、可浏览、可调用和等待审批。CLI 成功不能代替 MCP 授权。
 2. **能力探测**。Streamable HTTP 初始化后复用会话，兼容 JSON 与 SSE。通过 `tools/list` 核对参数，用 `orchestrator_capabilities`、`t3_project_list`、`t3_thread_list` 获取分页候选。保存及运行时检查实际目标、模型、工作区、版本和权限。工具可见不等于授权。只读连接不可发起任务，有执行授权时按 T3 原生规则运行。不能以 CLI 高权限、提示词或换目标绕过。
@@ -394,48 +390,7 @@ idle ──(启动 / 每 6h 定时器 / 手动点击检查)──▶ checking
 
 ---
 
-## 9. 工程目录结构与分阶段实施计划
-
-```text
-kitchen-pass/
-├── main.go                    # 入口、单实例锁、版本注入 (-ldflags)、Wails v3 启动
-├── go.mod
-├── Makefile                   # build-darwin / build-windows / release-feed 脚本
-├── docs/
-│   ├── DESIGN.md              # 产品与体验设计文档
-│   ├── UI-ANALYSIS.md         # Magpie UI 像素级规范
-│   ├── TECH-DESIGN.md         # 本文档（最终技术方案）
-│   ├── decisions.tsv          # 工程决策
-│   ├── evidence/              # 本轮验收记录
-│   └── archive/               # 原型与历史验收资料
-├── frontend/
-│   ├── index.html             # 桌面入口
-│   ├── embed.go               # 仅嵌入运行资源
-│   ├── styles/                # 页面样式
-│   ├── scripts/               # 页面交互与 HTTP / SSE 客户端
-│   └── tests/                 # 浏览器测试
-├── internal/
-│   ├── appdir/                # 跨平台配置目录与便携模式路径解析
-│   ├── config/                # config.json / secrets.json 原子读写与脱敏导入导出
-│   ├── store/                 # 纯 Go SQLite 初始化、迁移、4 张表 DAO
-│   ├── feishu/                # WebSocket 长连接、OpenAPI 封装、云文档正文抽取
-│   ├── runner/                # AgentRunner 接口 + T3CodeRunner（自动探测 + /mcp 客户端）
-│   ├── bridge/                # 5 层硬过滤、按 thread_id 串行 Worker、轮次护栏与状态机
-│   ├── mcpserver/             # 本地 Streamable HTTP MCP Server（11 个工具）
-│   ├── update/                # Feed 检测、SHA-256 校验、darwin RENAME_SWAP / win MoveFileEx
-│   ├── autostart/             # macOS LaunchAgent / Windows 注册表自启
-│   ├── singleinstance/        # 单实例锁与已有实例窗口唤醒
-│   ├── app/                   # 服务装配及生命周期
-│   ├── desktop/               # Wails v3 窗口和托盘
-│   └── gui/                   # 本机 HTTP、SSE 与前端资源挂载
-└── build/                     # macOS Info.plist、托盘模板图标、Windows .ico 与清单
-```
-
-### 分阶段实施里程碑
-
-统一按[实施与验收计划](IMPLEMENTATION.md)推进。真实飞书联调在产品优化和本地验收完成后进行。
-
-### 话题资料与可信协作
+## 话题资料与可信协作
 
 信任按本机应用、群和机器人 open_id 绑定，经原生确认写入。处理配置、团队、监听等发生变更时失效。连续授权另绑定根消息、会话和配置摘要，受轮次和时间限制。等待反馈使用原话题记录与发送者身份核验，不以审批列表为空判断送达。
 

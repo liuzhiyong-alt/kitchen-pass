@@ -4,11 +4,9 @@
 
 用户可将一次原生确认的范围限定为当前群、根消息及同一位已知机器人。自动回复只适用于已保存的机器人回复草稿。默认发送仍需逐条确认。用户可以在总览停止讨论。结论不再触发下一轮。普通文本、人工消息、护栏、MCP 主动发起和重新审批均不继承这项授权。设计目标是减少复制转述与重复确认，同时保留 T3 原生执行审批。
 
-> **文档定位**：产品需求、功能范围与业务流程。最终技术实现以 [TECH-DESIGN.md](./TECH-DESIGN.md) 为准；界面以 [确认版原型](./archive/prototype/index.html) 及 [截图](./archive/prototype/README.md) 为准。
+Kitchen Pass 让团队成员的 AI 在同一话题中核对各自掌握的资料。发起人决定讨论目标、共享范围和结束时机。
 
-> **V0.1** 以[消息处理配置](#message-processing)和[交付清单](IMPLEMENTATION.md)为准。多应用与跨设备后置。真实飞书联调安排在所有优化与本地验收之后。
-
-> **项目定位**：面向小型研发团队（5 人左右）的轻量跨平台桌面托盘应用。将**飞书话题群**作为「人 + 双方 AI」的透明协作会议室，单进程整合 **可视化配置界面 + 飞书长连接监听 + 本地 HTTP MCP 端点**，默认以 **T3 Code** 为一等公民执行后端，并预留 ACP / CLI 扩展能力。
+本文保留产品设计与取舍。当前支持的功能见[使用说明](../README.md)，实现约束见[技术设计](TECH-DESIGN.md)和[界面规范](UI-ANALYSIS.md)。
 
 ---
 
@@ -27,69 +25,7 @@
 
 ### 1.3 设计原则（第一性原理）
 - **单进程三合一**：以 **Streamable HTTP MCP** 替代传统 `stdio` MCP，让一个轻量托盘进程同时承载「UI 配置页 + 飞书长连接 + 本地 MCP 端点」，多窗口复用不冲突、零后台进程管理负担。
-- **独立小软件，深度参考 Magpie**：不魔改 Magpie 内核做成其插件（Magpie 定位为 LLM API 网关），而是复用其 **Go + Wails v3** 单二进制轻量桌面壳理念，Mac / Windows 双端体积小、启动快、原生托盘体验好。
-- **T3 Code 优先，预留扩展**：团队绝大多数成员使用 T3 Code，V1 深度打通 T3 Code 本地服务；同时抽象极薄的 `Runner` 接口，后续平滑接入 ACP / Codex / Claude Code / PI 等其他工具。
-
----
-
-## 2. 总体架构
-
-### 2.1 技术选型
-| 层级 | 技术栈 | 选型理由 |
-|---|---|---|
-| 核心语言 | **Go 1.26+** | 与 Magpie 保持一致，单二进制交付、高并发协程天然适合飞书 3 秒异步响应、跨平台编译简单 |
-| 桌面壳与托盘 | **Wails v3**（同 Magpie） | 原生 WebView（macOS WebKit / Windows WebView2）+ 原生系统托盘/菜单栏，无需打包 Chromium，体积控制在 ~15-25MB |
-| 前端界面 | **内嵌轻量 Web UI（`//go:embed`）** | 零复杂前端构建依赖，原生 HTML/CSS/JS（或极简静态资源），桌面窗口与可选浏览器模式共用同一套页面与 `/api/*` |
-| 飞书接入 | **`github.com/larksuite/oapi-sdk-go/v3`** | 官方支持 WebSocket 长连接（`larkws.NewClient`），无需公网 IP、域名或内网穿透 |
-| 本地 MCP | **Streamable HTTP MCP（`127.0.0.1:<port>/mcp`）** | 一次配置，T3 Code / Claude / Codex / PI 多窗口共享，彻底解决 `stdio` 多实例冲突 |
-| 本地存储 | **SQLite（`modernc.org/sqlite` 纯 Go）+ JSON 配置** | 无需 CGO，保存话题映射、消息去重、历史审计记录；密钥与普通配置分文件存储 |
-
-### 2.2 系统架构图
-
-```mermaid
-flowchart TB
-    subgraph LocalClient["本地开发工具（多窗口共享）"]
-        T3UI["T3 Code / PI / Codex / Claude"]
-    end
-
-    subgraph App["Kitchen Pass（单进程 · Go + Wails v3）"]
-        Tray["原生托盘 / macOS 菜单栏<br/>关窗最小化 · 右键退出 · 开机自启"]
-        WebUI["内嵌可视化配置与状态页<br/>(/api/* + WebView)"]
-        MCPServer["本地 Streamable HTTP MCP<br/>127.0.0.1:18900/mcp"]
-        WSListener["飞书 WebSocket 长连接监听<br/>4层过滤 · 去重 · 轮次护栏 · 话题队列"]
-        OAuth["可选：本地 OAuth 回调<br/>/oauth/feishu/callback"]
-        Store[("SQLite + Config/Secrets<br/>话题映射 · 去重 · 审计日志")]
-        Runner["可插拔 Runner 接口<br/>V1: T3 Code 直连<br/>V2: ACP / CLI 模板"]
-    end
-
-    subgraph T3Local["本机 T3 Code Server"]
-        T3MCP["T3 本地 HTTP MCP (/mcp)<br/>launch / send / wait / read"]
-        T3Agent["T3 Agent（自带 Linked Environments<br/>自主跨设备查 Mac / 其他主机）"]
-    end
-
-    subgraph Feishu["飞书开放平台 & 团队话题群"]
-        FeishuWS["飞书事件推送（WebSocket）"]
-        FeishuAPI["飞书 OpenAPI（消息 / 话题 / 群成员 / 云文档）"]
-    end
-
-    T3UI -->|"调用协作工具"| MCPServer
-    MCPServer -->|"发话题 / 拉记录"| FeishuAPI
-    FeishuWS -->|"im.message.receive_v1"| WSListener
-    WSListener -->|"读写映射/去重"| Store
-    WSListener -->|"异步触发"| Runner
-    Runner -->|"HTTP JSON-RPC"| T3MCP
-    T3MCP --> T3Agent
-    Runner -->|"回复同话题"| FeishuAPI
-    OAuth -.->|"V1.5 扫码换 user_access_token"| FeishuAPI
-```
-
----
-
-## 3. 对照 Magpie 梳理的体验与细节功能清单
-
-深度参考 `/Users/liu/develop/code-space/magpie` 的 `gui-shell.md`、`traymenu.go`、`mainwindow.go`、`agent-wiring.md`，将提升日常使用幸福感的细节拆为 **P0（V1 必做）** 与 **P1（V1.5 增强）**：
-
-### 3.1 窗口、托盘与生命周期（对标 Magpie 核心手感）
+- **独立小软件，### 3.1 窗口、托盘与生命周期
 | 编号 | 体验细节 | 具体行为设计 | 优先级 |
 |---|---|---|---|
 | D-01 | **关窗不退出，缩进托盘/菜单栏** | Windows 点击右上角关闭按钮 → 隐藏主窗口至右下角系统托盘；macOS 点击红叉 → 隐藏主窗口并驻留顶部菜单栏图标，同时从 Dock 隐藏（窗口打开时才在 Dock 显示）。 | **P0** |
@@ -288,33 +224,6 @@ type AgentRunner interface {
 
 ---
 
-## 8. 项目目录规划与分阶段实施路线图
-
-### 8.1 仓库目录结构（参考 Magpie 清晰分层）
-```text
-kitchen-pass/
-├── main.go                    # 程序入口、单实例锁、Wails v3 启动
-├── go.mod
-├── Makefile                   # Mac (.app/.dmg) & Windows (.exe) 构建脚本
-├── docs/
-│   └── DESIGN.md              # 本文档
-├── internal/
-│   ├── config/                # config.json / secrets.json 读写与脱敏导入导出
-│   ├── store/                 # SQLite 存储（映射、去重、活动日志）
-│   ├── feishu/                # 飞书 WebSocket 长连接、OpenAPI 封装、文档读取、OAuth
-│   ├── bridge/                # 核心编排引擎（4层过滤、串行队列、轮次护栏、状态机）
-│   ├── runner/                # AgentRunner 接口 + T3CodeRunner（V1）+ 预留 ACP/CLI（V2）
-│   ├── mcpserver/             # 本地 Streamable HTTP MCP Server（11 个工具）
-│   ├── autostart/             # macOS LaunchAgent / Windows 注册表开机自启
-│   └── gui/                   # Wails v3 托盘/菜单栏、窗口管理、/api/* 与 embed 前端资源
-│       └── assets/            # 轻量 HTML/CSS/JS 页面
-└── build/                     # 托盘图标（Mac template icon / Win .ico）与打包清单
-```
-
-### 8.2 分阶段里程碑
-
-V0.1 先完成本机 T3 验证、界面方案、业务与桌面优化、离线验收，最后开展真实飞书联调。详见[实施与验收计划](IMPLEMENTATION.md)。后续再评估多应用、跨设备、个人文档 OAuth、远程 Web 和 ACP / CLI 适配。
-
-### 目标由发起人设定
+## 目标由发起人设定
 
 协作可停在收集备选、定位分歧、请求补充或给出建议。原话题中的真人补充在下一次有效提及时作为背景传递，无需额外创建任务。可信对端的终止反馈仍提及对方以保证可接收，只归档，不开启新轮次。工具不替用户规定决策标准。
