@@ -41,3 +41,4 @@ ts	phase	decision	why	evidence	result
 2026-12-20T18:20:52+0800	fix	让无别名的真实成员可直接回填	原状态返回 null 不符合数组入参	internal/gui/agent_test.go TestAgentMemberRoundTrip	先复现失败，修复后 Mac 实机回填两名成员 changed=false，五项预览不落盘
 2026-12-20T18:25:42+0800	review	补齐本轮标识及后续实测证据	早期临时记录未覆盖最后修复	Codex kitchen-pass-20261220-180308,docs/evidence/desktop-agent-20261220.txt	覆盖第 36 至 41 行涉及的实机回填、拒绝、程序备份、资源和最终回归
 2026-12-20T18:25:42+0800	fix	拆开自动执行和反馈收取，批量成员改用随机编号	默认关闭自动处理时有效反馈被忽略，时钟不能保证同批唯一	internal/bridge/completion_test.go,internal/gui/agent_test.go	仅监听先复现再修复，50 人批量保存与全量回归通过
+2026-12-20T18:26:21+0800	verify	核对拒绝回执和待办，不隐藏历史	同一面板保留最近回执	scripts/native-smoke.mjs:82-98,docs/ACCEPTANCE.md	Windows 原生回归退出 0，双端已装 079aa36 对应程序，未外发或发布
