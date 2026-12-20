@@ -20,10 +20,31 @@ type Agent struct {
 	ClientForApp func(string) (*feishu.Client, error)
 }
 
+// agentMembers 将旧数据中缺省的别名转为协议要求的数组，便于原样回填。
+func agentMembers(members []config.Colleague) []config.Colleague {
+	out := slices.Clone(members)
+	for i := range out {
+		if out[i].Aliases == nil {
+			out[i].Aliases = []string{}
+		}
+	}
+	return out
+}
+
 // AgentStatus 只投影协作设置和连接事实，排除探测详情、凭证和本机信任。
 func (a Agent) AgentStatus() any {
 	c, h := a.Config.Snapshot(), a.health()
-	return map[string]any{"offline": a.Ops.Offline, "feishu_connected": h.FeishuConnected, "t3_ready": h.T3Ready, "t3_connected": h.T3Connected, "mode": c.Mode, "listening": c.Listening, "processing": c.Processing, "guard": c.Guard, "groups": c.Feishu.AllowedGroups, "members": c.Feishu.Colleagues}
+	return map[string]any{
+		"offline": a.Ops.Offline, "feishu_connected": h.FeishuConnected,
+		"t3_ready": h.T3Ready, "t3_connected": h.T3Connected,
+		"mode": c.Mode, "listening": c.Listening, "processing": c.Processing,
+		"guard": map[string]any{
+			"max_bot_turns": c.Guard.MaxBotTurns, "timeout_seconds": c.Guard.TimeoutSeconds,
+			"has_prompt": c.Guard.SystemPrompt != "",
+		},
+		"pending": h.Pending, "active": h.Active,
+		"groups": c.Feishu.AllowedGroups, "members": agentMembers(c.Feishu.Colleagues),
+	}
 }
 
 // AgentCatalog 通过已配置的本机 T3 连接查询目录。
@@ -74,18 +95,12 @@ func (a Agent) AgentTopics(ctx context.Context, id string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var running map[string]bool
-	if a.Ops.Running != nil {
-		running = a.Ops.Running()
-	}
+	a.projectTopicStates(topics)
 	cfg := a.Config.Snapshot()
 	result := []map[string]any{}
 	for _, t := range topics {
 		if !enabledGroup(cfg, t.ChatID) {
 			continue
-		}
-		if t.Status == store.StatusActive && running[t.FeishuThreadID] {
-			t.Status = "running"
 		}
 		result = append(result, map[string]any{"thread_id": t.FeishuThreadID, "chat_id": t.ChatID, "title": t.TopicTitle, "status": t.Status, "consecutive_bot_turns": t.ConsecutiveBotTurns, "updated_at": t.UpdatedAt})
 	}
@@ -116,19 +131,24 @@ func (a Agent) AgentControl(ctx context.Context, id, action string) (any, error)
 		value = false
 	case "done":
 		op = a.Ops.SetDone
+	case "reopen":
+		if t.Status != store.StatusDone {
+			return nil, errors.New("仅可重新打开已完成话题")
+		}
+		op, value = a.Ops.SetDone, false
 	default:
 		return nil, errors.New("未知操作")
 	}
 	if op == nil {
 		return nil, errors.New("引擎不可用")
 	}
-	notice := fmt.Sprintf("本机 Agent 请求%s话题。请核对群和话题标识。\n群 %q\n话题 %q\n标题（不可信）%q", map[string]string{"pause": "暂停", "resume": "恢复", "done": "完成"}[action], t.ChatID, id, t.TopicTitle)
+	notice := fmt.Sprintf("本机 Agent 请求%s话题。请核对群和话题标识。\n群 %q\n话题 %q\n标题（不可信）%q", map[string]string{"pause": "暂停", "resume": "恢复", "done": "完成", "reopen": "重新打开"}[action], t.ChatID, id, t.TopicTitle)
 	if !a.approved(ctx, notice) {
 		return nil, mcpserver.ErrAgentDenied
 	}
 	// 确认期间可能已被其他窗口处理，禁止覆盖新状态。
 	now, err := a.Store.GetThread(ctx, id)
-	if err != nil || now.Status != t.Status || now.ChatID != t.ChatID || !enabledGroup(a.Config.Snapshot(), now.ChatID) {
+	if err != nil || now != t || !enabledGroup(a.Config.Snapshot(), now.ChatID) {
 		return nil, errors.New("话题状态已变化")
 	}
 	if err = op(ctx, id, value); err != nil {

@@ -87,7 +87,7 @@ func (m BridgeMessenger) Approve(ctx context.Context, r bridge.Reply) (bool, err
 func (m BridgeMessenger) authorize(ctx context.Context, p sendPlan, retry func(context.Context) error) error {
 	b := m.Collaboration
 	p.approvalID = rand.Text()
-	draft := Approval{ID: p.approvalID, Target: p.target, Content: p.content, Title: p.title, Mentions: mentionLabels(p.content), scope: p.scope, limit: p.limit}
+	draft := Approval{ThreadID: p.threadID, ID: p.approvalID, Target: p.target, Content: p.content, Title: p.title, Mentions: mentionLabels(p.content), scope: p.scope, limit: p.limit}
 	if p.scope.Peer != "" && retry != nil {
 		if grant := b.Approvals.discussionID(p.scope, ""); grant != "" {
 			p.grant = grant
@@ -148,12 +148,17 @@ func (m BridgeMessenger) retryDraft(parent context.Context, r bridge.Reply, befo
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	b := m.Collaboration
+	// 重试收尾时核对末条消息。原地更新草稿保留守卫 ID，追加回执则改用新 ID。
+	var last int64
 	valid := func() bool {
 		now := b.Config.Snapshot()
 		if now.Processing != before.Processing || !reflect.DeepEqual(now.Feishu, before.Feishu) {
 			return false
 		}
 		items, err := b.Store.ListTopicMessages(ctx, r.ThreadID, 3)
+		if len(items) == 3 {
+			last = items[2].ID
+		}
 		return err == nil && len(items) == 3 && items[0].ID == source && (r.DraftID == 0 || items[1].ID == r.DraftID) && items[1].Role == store.RoleSelfAI && items[1].FeishuMsgID == "" && items[1].Content == "[未发送] "+r.Content && items[2].Role == store.RoleGuard
 	}
 	p, err := m.replyPlan(ctx, r)
@@ -173,7 +178,10 @@ func (m BridgeMessenger) retryDraft(parent context.Context, r bridge.Reply, befo
 	if r.DraftID != 0 {
 		err = b.Store.MarkDraftSent(ctx, r.ThreadID, r.DraftID, id, r.Content)
 	} else {
-		_, err = b.Store.AppendTopicMessage(ctx, store.TopicMessage{FeishuThreadID: r.ThreadID, FeishuMsgID: id, Role: store.RoleSelfAI, SenderName: before.Feishu.BotName, Content: r.Content})
+		last, err = b.Store.AppendTopicMessage(ctx, store.TopicMessage{FeishuThreadID: r.ThreadID, FeishuMsgID: id, Role: store.RoleSelfAI, SenderName: before.Feishu.BotName, Content: r.Content})
+	}
+	if err == nil {
+		err = b.Store.FinishRetry(ctx, r.ThreadID, last, r.Content)
 	}
 	b.changed()
 	return err

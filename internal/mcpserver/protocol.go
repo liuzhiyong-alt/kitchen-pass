@@ -51,7 +51,7 @@ func (s *Server) notification(w http.ResponseWriter, sessionID string, msg rpcRe
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// dispatch 仅暴露 ping 和四工具发现/调用；非初始化会话不能使用工具。
+// dispatch 仅暴露 ping 和工具发现/调用；非初始化会话不能使用工具。
 func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, sessionID, version string, ready bool, msg rpcRequest) {
 	if msg.method == "ping" {
 		writeRPC(w, msg.id, map[string]any{})

@@ -158,13 +158,20 @@ func scanThread(row interface{ Scan(...any) error }) (ThreadMapping, error) {
 	return t, err
 }
 
-// SetDone 仅在人工收敛与重开时切换状态，保留轮次与本地会话关联。
+// IsFeedback 判断明确的协作结束标记，调用方需单独验证角色、收件身份及平台回执。
+func IsFeedback(content string) bool {
+	text := strings.TrimSpace(content)
+	return strings.HasPrefix(text, "【反馈】") || strings.HasPrefix(text, "【结论】")
+}
+
+// SetDone 切换话题完成状态，重开时保留本地会话关联。
 func (s *Store) SetDone(ctx context.Context, id string, done bool) error {
 	status := StatusActive
 	if done {
 		status = StatusDone
 	}
-	return updateThread(s.db.ExecContext(ctx, "UPDATE thread_mappings SET status=?, updated_at=? WHERE feishu_thread_id=?", status, timestamp(0), id))
+	// 重开已完成话题时给新任务独立的轮次额度，重复调用不能重置活跃话题。
+	return updateThread(s.db.ExecContext(ctx, "UPDATE thread_mappings SET consecutive_bot_turns=CASE WHEN status='done' AND ?='active' THEN 0 ELSE consecutive_bot_turns END,status=?, updated_at=? WHERE feishu_thread_id=?", status, status, timestamp(0), id))
 }
 
 // SavePendingDraft 将本轮的恢复标记原子替换为草稿，审批期间退出仍能找回内容。
@@ -193,4 +200,15 @@ func (s *Store) SavePendingDraft(ctx context.Context, id, runID, name, content s
 // MarkDraftSent 仅用平台回执更新对应的本地草稿，不产生重复的回复记录。
 func (s *Store) MarkDraftSent(ctx context.Context, id string, key int64, messageID, content string) error {
 	return updateThread(s.db.ExecContext(ctx, `UPDATE topic_messages SET feishu_msg_id=?,content=? WHERE id=? AND feishu_thread_id=? AND role=? AND feishu_msg_id='' AND content=?`, messageID, content, key, id, RoleSelfAI, "[未发送] "+content))
+}
+
+// FinishRetry 仅修正原失败任务，迟到的回执不能覆盖新任务或手动操作。
+func (s *Store) FinishRetry(ctx context.Context, thread string, last int64, content string) error {
+	status := StatusActive
+	if IsFeedback(content) {
+		status = StatusDone
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE thread_mappings SET status=?,updated_at=? WHERE feishu_thread_id=? AND status='error'
+ AND (SELECT max(id) FROM topic_messages WHERE feishu_thread_id=?)=?`, status, timestamp(0), thread, thread, last)
+	return err
 }

@@ -40,7 +40,15 @@ func makeOperations(ctx context.Context, cancel context.CancelFunc, opts startOp
 		return approvals.ActiveRetries() > 0 || engine.ActiveCount() > 0 || calls.count() > 0 || len(approvals.List()) > 0
 	}
 	return gui.Operations{
-		Running: engine.Running, T3: services.Runner, SetDone: func(ctx context.Context, id string, value bool) error {
+		Sending: func() map[string]bool {
+			ids := map[string]bool{}
+			for _, draft := range approvals.List() {
+				if draft.ThreadID != "" {
+					ids[draft.ThreadID] = true
+				}
+			}
+			return ids
+		}, Running: engine.Running, T3: services.Runner, SetDone: func(ctx context.Context, id string, value bool) error {
 			if value {
 				approvals.StopTopic(id)
 			}

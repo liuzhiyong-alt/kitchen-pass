@@ -89,11 +89,7 @@ function topicEvent(e) {
   }
   if (b?.dataset.tblOpen) return openTopic(b.dataset.tblOpen);
   if (b?.dataset.actCopy !== undefined) return copy(b.dataset.actCopy);
-  if (b?.dataset.actFeishu !== undefined) {
-    if (b.dataset.actFeishu) window.open(`https://applink.feishu.cn/client/message/link?messageId=${pathID(b.dataset.actFeishu)}`,'_blank','noopener');
-    else showToast('该话题没有飞书消息 ID');
-    return;
-  }
+  if (b?.dataset.copyTopic !== undefined) return copy(b.dataset.copyTopic);
   if (b?.dataset.actDone) {
     const {actDone, done} = b.dataset;
     mutate(`topics/${pathID(actDone)}/done`,'POST',{done:done==='true'},['topics','overview'],'话题状态已更新');
@@ -344,8 +340,30 @@ function bindMcp() {
 
 // 配置项按嵌套字段提交；失败恢复持久值。
 function bindSettings() {
-  const segments = [['themeSeg','th','ui','theme'],['navSeg','nav','ui','navigation'],['maxTurnsSeg','turns','guard','max_bot_turns',Number],['timeoutSeg','m','guard','timeout_seconds',v => Number(v)*60]];
+  const segments = [['themeSeg','th','ui','theme'],['navSeg','nav','ui','navigation'],['timeoutSeg','m','guard','timeout_seconds',v => Number(v)*60]];
   segments.forEach(([id,key,section,field,convert = String]) => bind(`#${id} button`,b => updateSettings(section,{[field]:convert(b.dataset[key])})));
+  bind('#maxTurnsSeg button',async b => {
+    if (b.dataset.turns==='custom') {
+      $('customTurnRow').hidden=false;
+      select('#maxTurnsSeg button','custom','turns');
+      $('customTurns').focus(); $('customTurns').select();
+      return;
+    }
+    if (!await updateSettings('guard',{max_bot_turns:Number(b.dataset.turns)})) renderSettings();
+  });
+  // 只在明确保存时提交，避免输入两位数过程中短暂改变授权。
+  on('saveTurns',async () => {
+    const input=$('customTurns'), n=input.valueAsNumber;
+    if (!Number.isInteger(n) || n<1 || n>100) {
+      showToast('请输入 1 至 100 的整数'); input.focus(); return;
+    }
+    input.blur();
+    if (!await updateSettings('guard',{max_bot_turns:n})) renderSettings();
+  });
+  $('customTurns').addEventListener('keydown',e=>{
+    if (e.key==='Enter') { e.preventDefault(); $('saveTurns').click(); }
+    if (e.key==='Escape') { e.currentTarget.blur(); renderSettings(); }
+  });
   const switches = [['swAuto','ui','auto_start'],['swMotion','ui','reduce_motion'],['swNotify','ui','notifications'],['swQuit','ui','check_before_quit'],['swCheck','update','auto_check'],['swDownload','update','auto_download']];
   switches.forEach(([id,section,field]) => on(id,() => updateSettings(section,{[field]:$(id).getAttribute('aria-checked') !== 'true'})));
   const inputs = [['runnerPort','runner','t3_port'],['mirrorPrefix','update','mirror_prefix'],['feedURL','update','custom_feed_url']];

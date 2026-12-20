@@ -69,6 +69,10 @@ func (m *Manager) Update(change func(*Config) error) error {
 	if m.config.Processing != next.Processing || m.config.Runner != next.Runner || m.config.Guard != next.Guard || m.config.Listening != next.Listening || m.config.Mode != next.Mode || !reflect.DeepEqual(m.config.Feishu, next.Feishu) {
 		next.Trusted = nil
 	}
+	// 已保存的旧值允许原样读取，新的轮次设置必须满足护栏上限。
+	if next.Guard.MaxBotTurns != m.config.Guard.MaxBotTurns && next.Guard.MaxBotTurns > 100 {
+		return fmt.Errorf("自动回复轮次应为 1 至 100 的整数")
+	}
 	if err := next.validate(); err != nil {
 		return err
 	}

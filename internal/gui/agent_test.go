@@ -92,6 +92,9 @@ func TestAgentScope(t *testing.T) {
 	if err := a.Config.SaveSecrets(config.Secrets{AppID: "app", AppSecret: "hidden-secret", T3Token: "hidden-token"}); err != nil {
 		t.Fatal(err)
 	}
+	if err := a.Config.Update(func(c *config.Config) error { c.Guard.SystemPrompt = "hidden-prompt"; return nil }); err != nil {
+		t.Fatal(err)
+	}
 	status, _ := json.Marshal(a.AgentStatus())
 	if strings.Contains(string(status), "hidden") || !strings.Contains(string(status), `"t3_connected":true`) {
 		t.Fatal(string(status))
@@ -113,7 +116,7 @@ func TestAgentScope(t *testing.T) {
 	if _, err = a.AgentControl(ctx, "blocked", "done"); err == nil {
 		t.Fatal("操作了未启用群")
 	}
-	for _, step := range []struct{ action, status string }{{"pause", "paused"}, {"resume", "active"}, {"done", "done"}} {
+	for _, step := range []struct{ action, status string }{{"pause", "paused"}, {"resume", "active"}, {"done", "done"}, {"reopen", "active"}} {
 		result, err := a.AgentControl(ctx, "g", step.action)
 		data, _ := json.Marshal(result)
 		if err != nil || !strings.Contains(string(data), `"status":"`+step.status+`"`) {
@@ -122,5 +125,45 @@ func TestAgentScope(t *testing.T) {
 	}
 	if _, err = a.AgentControl(ctx, "g", "resume"); err == nil {
 		t.Fatal("重开已完成话题")
+	}
+}
+
+// TestAgentListening 验证未配应用时不能开启监听，关闭监听只在确认后生效。
+func TestAgentListening(t *testing.T) {
+	a := agentFixture(t)
+	on := true
+	p := mcpserver.AgentPatch{Listening: &on}
+	if _, err := a.AgentConfigure(t.Context(), p, false); err == nil {
+		t.Fatal("未配置应用却可开启监听")
+	}
+	on = false
+	a.Confirm = func(_ context.Context, notice string) bool { return strings.Contains(notice, "关闭飞书监听") }
+	if _, err := a.AgentConfigure(t.Context(), p, true); err != nil || a.Config.Snapshot().Listening {
+		t.Fatal("未能关闭监听", err)
+	}
+}
+
+// TestAgentMemberRoundTrip 验证旧成员没有别名时也能直接回填，不产生虚假变更或撤销信任。
+func TestAgentMemberRoundTrip(t *testing.T) {
+	a := agentFixture(t)
+	if err := a.Config.Update(func(c *config.Config) error {
+		c.Feishu.Colleagues = []config.Colleague{{ID: "c", Name: "同事", UserOpenID: "u"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(a.AgentStatus())
+	if err != nil || !strings.Contains(string(raw), `"aliases":[]`) {
+		t.Fatal("无别名成员应返回空数组", err)
+	}
+	var patch mcpserver.AgentPatch
+	if err = json.Unmarshal(raw, &patch); err != nil {
+		t.Fatal(err)
+	}
+	patch.Processing = nil
+	patch.Listening = nil
+	res, err := a.AgentConfigure(t.Context(), patch, true)
+	if err != nil || res.(map[string]any)["changed"] != false {
+		t.Fatal("原样回填不应要求确认", err)
 	}
 }

@@ -14,12 +14,13 @@ description: 通过本机 Kitchen Pass MCP 检查连接、预配 T3 会话和飞
 
 补丁未传字段保持不变。常用字段如下。
 
+- `listening` 开关飞书监听。开启前检查已有应用、完整模式和允许的群。
 - `processing` 整体替换。固定会话使用 `enabled=true`、`strategy=continue` 或 `fresh`、`project_id`、`thread_id` 和目录中的 `runtime_mode`。新会话用 `topic` 或 `new`、`workspace=root`、`runtime_mode=approval-required`，按需一起传 `provider` 和 `model`。
 - `prompt` 为附加提示词，空字符串清空。`max_bot_turns` 为 1 到 100 的整数，`timeout_seconds` 以秒计。
 - `groups` 为已有群的 `id`、`enabled` 对象数组。`members` 为完整成员数组，每项提供 `name` 和已核实的身份、别名。带 `id` 替换该成员，省略 `id` 新增。`remove_member_ids` 列出明确删除的成员。
 
 # 话题与发送
 
-用 `kitchen_topics` 查询启用群话题，可传 `thread_id`。用 `kitchen_control_topic` 传 `thread_id` 和 `action`，取值为 `pause`、`resume` 或 `done`。仅恢复已暂停话题，按返回状态报告结果。
+用 `kitchen_topics` 查询启用群话题，可传 `thread_id`。用 `kitchen_control_topic` 传 `thread_id` 和 `action`，取值为 `pause`、`resume` 、`done` 或 `reopen`。仅恢复已暂停话题，重新打开已完成话题会重置轮次，按返回状态报告结果。
 
 预配不发消息。用户另行明确要求协作时，使用 `feishu_ask_colleague` 或 `feishu_reply_thread` 并等待本机审批。超时先用 `feishu_read_thread` 核对原话题，避免重复外发。

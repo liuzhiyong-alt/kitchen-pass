@@ -665,3 +665,10 @@ body.side-nav #settingsSectionLabel { display: none; }
 .mcp-help { margin-top: 12px; color: var(--muted); line-height: 1.6; }
 .mcp-help summary { color: var(--fg); cursor: pointer; }
 .mcp-help p { margin: 5px 0; }
+
+#customTurns { width: 82px; }
+#updateSources { margin-top: 16px; color: var(--muted); font-size: 12px; }
+#updateSources summary { cursor: pointer; }
+#updateSources p { margin: 10px 0; line-height: 1.5; }
+#updateSources label { color: var(--fg); }
+#updateSources:not([open]) > :not(summary) { display: none; }

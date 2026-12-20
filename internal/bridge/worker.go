@@ -161,7 +161,14 @@ func nextAction(topic *store.ThreadMapping, item queuedEvent, maxTurns int) turn
 		}
 		return runTurn
 	}
-	if item.event.Terminal || item.skip || topic.Status == store.StatusPaused || topic.Status == store.StatusEscalated {
+	// 只接受接入层确认的结束信号，迟到的反馈不能解除人工暂停或待拍板。
+	if item.event.Terminal {
+		if !item.skip && topic.Status == store.StatusActive {
+			topic.Status = store.StatusDone
+		}
+		return recordOnly
+	}
+	if item.skip || topic.Status == store.StatusPaused || topic.Status == store.StatusEscalated {
 		return recordOnly
 	}
 	if topic.ConsecutiveBotTurns >= maxTurns {
@@ -334,6 +341,10 @@ func (b *Bridge) finish(turn preparedTurn, result turnResult, duration int64, pr
 			content = "[未发送] " + content
 		}
 		_, err = b.store.AppendTopicMessage(ctx, store.TopicMessage{FeishuThreadID: id, FeishuMsgID: result.messageID, Role: result.role, SenderName: b.cfg.Snapshot().Feishu.BotName, Content: content})
+	}
+	// 必须先写下平台回执，再让等待反馈的调用方看见已完成。
+	if err == nil && !preserveStatus && result.err == nil && result.messageID != "" && result.role == store.RoleSelfAI && topic.Status == store.StatusActive && store.IsFeedback(result.content) {
+		err = b.store.SetDone(ctx, id, true)
 	}
 	if result.err != nil {
 		message := fmt.Sprintf("协作执行失败：%v", result.err)

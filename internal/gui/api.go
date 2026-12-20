@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -44,6 +45,7 @@ type Operations struct {
 	ApprovalResults    func() any
 	RetryApproval      func(string) error
 	Running            func() map[string]bool
+	Sending            func() map[string]bool
 	Offline            bool
 	T3                 func() *runner.T3CodeRunner
 	SetDone            func(context.Context, string, bool) error
@@ -222,24 +224,24 @@ func (a *API) run(w http.ResponseWriter, r *http.Request, op func(context.Contex
 // topics 提供筛选与排序后的话题列表。
 func (a *API) topics(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	result, err := a.Store.ListThreads(r.Context(), store.TopicFilter{Status: q.Get("status"), Group: q.Get("group"), Q: q.Get("q"), Sort: q.Get("sort"), Dir: q.Get("dir")})
+	status := q.Get("status")
+	if !slices.Contains([]string{"", "running", "sending", store.StatusActive, store.StatusDone, store.StatusPaused, store.StatusEscalated, store.StatusError, store.StatusT3Waiting}, status) {
+		fail(w, 400, "未知的话题状态")
+		return
+	}
+	result, err := a.Store.ListThreads(r.Context(), store.TopicFilter{Group: q.Get("group"), Q: q.Get("q"), Sort: q.Get("sort"), Dir: q.Get("dir")})
 	if err != nil {
 		fail(w, 500, "读取话题失败")
 		return
 	}
-	if result == nil {
-		result = []store.ThreadMapping{}
-	}
-	// 运行中是进程内事实，重启后没有执行者的旧记录一律显示等待。
-	if a.Ops.Running != nil {
-		running := a.Ops.Running()
-		for i, t := range result {
-			if t.Status == store.StatusActive && running[t.FeishuThreadID] {
-				result[i].Status = "running"
-			}
+	a.projectTopicStates(result)
+	filtered := make([]store.ThreadMapping, 0, len(result))
+	for _, t := range result {
+		if status == "" || t.Status == status {
+			filtered = append(filtered, t)
 		}
 	}
-	JSON(w, 200, result)
+	JSON(w, 200, filtered)
 }
 
 // messages 读取指定话题的持久化对话记录。
@@ -427,4 +429,25 @@ func (a *API) doneTopic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.complete(w, "topic.updated")
+}
+
+// projectTopicStates 在列表和 Agent 查询中共用运行时状态，仅覆盖等待回复的话题，待发送审批优先于处理中。
+func (a *API) projectTopicStates(topics []store.ThreadMapping) {
+	var running, sending map[string]bool
+	if a.Ops.Running != nil {
+		running = a.Ops.Running()
+	}
+	if a.Ops.Sending != nil {
+		sending = a.Ops.Sending()
+	}
+	for i, t := range topics {
+		if t.Status != store.StatusActive {
+			continue
+		}
+		if sending[t.FeishuThreadID] {
+			topics[i].Status = "sending"
+		} else if running[t.FeishuThreadID] {
+			topics[i].Status = "running"
+		}
+	}
 }

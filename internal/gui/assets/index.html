@@ -46,7 +46,7 @@
             <button type="button" data-sub-filter="escalated"><span>待拍板</span><em id="subEscCount">0</em></button>
             <button type="button" data-sub-filter="running"><span>处理中</span><em>0</em></button>
             <button type="button" data-sub-filter="active"><span>等待回复</span><em>0</em></button>
-            <button type="button" data-sub-filter="done"><span>已收敛</span><em>0</em></button>
+            <button type="button" data-sub-filter="done"><span>已完成</span><em>0</em></button>
           </div>
         </div>
       </div>
@@ -313,8 +313,8 @@
         </section>
 
         <details class="mcp-help"><summary>如何接入客户端</summary>
-          <p>在支持 Streamable HTTP 的客户端添加 MCP 服务，将本页 URL 填到服务器地址，或复制配置 JSON 合并到客户端配置。保存后重新连接，调用一次 feishu_list_colleagues，再查看会话和最近调用。</p>
-          <p>客户端须运行在本机。更改端口后，原连接会断开，需同步修改客户端地址。</p>
+          <p>在支持 Streamable HTTP 的客户端添加 MCP 服务，将本页 URL 填到服务器地址，或复制配置 JSON 合并到客户端配置。保存后重新连接，调用一次 kitchen_status 检查连接，再查看会话和最近调用。</p>
+          <p>让本机 Agent 先预览配置，再一次确认应用。密钥和机器人信任只能在控制台配置。客户端须运行在本机。更改端口后，原连接会断开，需同步修改客户端地址。</p>
         </details>
         <div class="row-head"><span class="label">注册工具</span></div>
         <section class="list" id="mcpTools"></section>
@@ -349,13 +349,21 @@
           <div class="row-head" style="margin-bottom:6px;"><span class="label">防失控护栏</span></div>
           <section class="list">
             <div class="row">
-              <div class="who"><div class="name"><span class="t">最大连续 Bot 自动轮次</span></div><div class="sub">达到上限暂停并 @双方人类 拍板；人类插话即重置</div></div>
+              <div class="who"><div class="name"><span class="t">本机连续自动回复上限</span></div><div class="sub">每个话题单独计数。超出后暂停，等待人工拍板。</div></div>
               <div class="end">
                 <div class="segs" id="maxTurnsSeg">
                   <button type="button" data-turns="2">2 轮</button>
                   <button type="button" class="on" data-turns="4">4 轮</button>
                   <button type="button" data-turns="6">6 轮</button>
+                  <button type="button" id="turnsCustom" data-turns="custom" aria-controls="customTurnRow">自定义</button>
                 </div>
+              </div>
+            </div>
+            <div class="row" id="customTurnRow" hidden>
+              <label class="who" for="customTurns">自动回复轮次<div class="sub">每台 1–100 轮，双方分别计数</div></label>
+              <div class="end">
+                <input class="inp" type="number" min="1" max="100" step="1" required id="customTurns" aria-label="自定义自动回复轮次">
+                <button class="pop-btn" type="button" id="saveTurns">保存</button>
               </div>
             </div>
             <div class="row">
@@ -409,12 +417,18 @@
           <div class="row-head"><span class="label">自动更新</span></div>
           <section class="list">
             <div class="row"><div class="who"><div class="name" id="updateVersion">版本 —</div><div class="sub" id="updateState">读取中</div></div><button class="pop-btn" id="updateCheck">检查更新</button><button class="pop-btn" id="updateDownload" hidden>下载</button><button class="pop-btn" id="updateRelease" hidden>发布页面 ↗</button><button class="pop-btn primary" id="updateApply" hidden>安装并重启</button></div>
-            <div class="row"><div class="who">自动检测</div><button class="switch" id="swCheck" role="switch" aria-label="自动检测" aria-checked="false"></button></div>
-            <div class="row"><div class="who">自动下载</div><button class="switch" id="swDownload" role="switch" aria-label="自动下载" aria-checked="false"></button></div>
-            <div class="row"><div class="who">安装前需要本机确认<div class="sub">始终由本机用户确认安装，不自动重启</div></div></div>
-            <div class="row"><div class="who">镜像前缀</div><input class="inp mono" id="mirrorPrefix" aria-label="镜像前缀"></div>
-            <div class="row"><div class="who">自定义 Feed</div><input class="inp mono" id="feedURL" aria-label="自定义 Feed"></div>
+            <div class="row"><div class="who">自动检查更新</div><button class="switch" id="swCheck" role="switch" aria-label="自动检查更新" aria-checked="false"></button></div>
+            <div class="row"><div class="who">自动下载新版本</div><button class="switch" id="swDownload" role="switch" aria-label="自动下载新版本" aria-checked="false"></button></div>
+            <div class="row"><div class="who sub">下载完成后会提醒你，确认后才会安装并重启 Kitchen Pass。</div></div>
           </section>
+          <details id="updateSources">
+            <summary>高级设置 · 更新来源</summary>
+            <p class="sub">默认从 GitHub 获取更新。只有使用可信镜像或团队内部发布地址时才需填写，留空恢复默认。</p>
+            <section class="list">
+              <div class="row"><label class="who" for="mirrorPrefix">下载镜像前缀</label><input class="inp mono" id="mirrorPrefix" placeholder="仅用于 GitHub 下载"></div>
+              <div class="row"><label class="who" for="feedURL">版本清单地址</label><input class="inp mono" id="feedURL" placeholder="自定义 HTTPS 地址"></div>
+            </section>
+          </details>
         </div>
       </main>
     </div>

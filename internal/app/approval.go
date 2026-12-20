@@ -11,6 +11,7 @@ import (
 
 // Approval 显示一次待用户明确批准的实际目标和完整发送正文。
 type Approval struct {
+	ThreadID       string `json:"thread_id,omitempty"`
 	DiscussionPeer string `json:"discussion_peer,omitempty"`
 	scope          discussionScope
 	limit          int

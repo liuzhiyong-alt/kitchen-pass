@@ -69,7 +69,7 @@ func (b *Collaboration) AuthorizeSend(ctx context.Context, req mcpserver.SendReq
 		return err
 	}
 	plan.approvalID = rand.Text()
-	if err = b.Approvals.await(ctx, Approval{ID: plan.approvalID, Target: plan.target, Content: plan.content, Title: plan.title, Mentions: mentionLabels(plan.content)}, nil); err != nil {
+	if err = b.Approvals.await(ctx, Approval{ThreadID: plan.threadID, ID: plan.approvalID, Target: plan.target, Content: plan.content, Title: plan.title, Mentions: mentionLabels(plan.content)}, nil); err != nil {
 		return err
 	}
 	return b.bindApproval(ctx, plan)

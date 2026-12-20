@@ -279,11 +279,47 @@ test('UI 审计：本地契约浏览器回归', {timeout:180000}, async t => {
     failGet='';for(const res of clients)res.end();await waitText('#resourceStatus','正在重连');await until(async()=>!(await visible('#resourceStatus')),'SSE 重连及所有资源恢复');await click('#editFeishuBtn');await until(()=>visible('#feishuModal'),'恢复后可以编辑');
   });
   await issue('UI-16 非总览审批事件有持续入口',async()=>{await view('mcp');overview.approvals=[{id:'fixture',target:'测试群',content:'离线审批样本'}];emit('approval.changed');await waitText('#approvalList','离线审批样本');await delay(2400);assert.ok(await evaluate('[...document.querySelectorAll("button,a,[role=status]")].some(e=>e.getClientRects().length && !e.closest("#toast") && /待确认|发送确认|审批/.test(e.textContent))'));});
-  await issue('UI-17 待拍板展开有主行动提示，表格查看定位并展开',async()=>{await view('activity');await click('#activityListWrap [data-toggle-topic]');await until(()=>visible('[data-act-feishu]'),'话题操作');assert.match(await txt('[data-act-feishu]'),/拍板/);await click('#topicViewSeg [data-tmode="table"]');await click('#activityTableWrap [data-tbl-open]');await until(()=>evaluate('document.activeElement.matches("#activityListWrap [data-toggle-topic]") && document.activeElement.getAttribute("aria-expanded")==="true"'),'表格查看定位');await screenshot('audit-topic-expanded');});
+  await issue('UI-17 待拍板展开有主行动提示，表格查看定位并展开',async()=>{await view('activity');await click('#activityListWrap [data-toggle-topic]');await until(()=>visible('[data-copy-topic]'),'话题操作');assert.match(await txt('[data-copy-topic]'),/复制待拍板话题/);assert.equal(await evaluate('document.querySelector("[data-copy-topic]").dataset.copyTopic'),topic.topic_title);assert.equal(await visible('[data-act-feishu]'),false);await click('#topicViewSeg [data-tmode="table"]');await click('#activityTableWrap [data-tbl-open]');await until(()=>evaluate('document.activeElement.matches("#activityListWrap [data-toggle-topic]") && document.activeElement.getAttribute("aria-expanded")==="true"'),'表格查看定位');await screenshot('audit-topic-expanded');});
   await issue('UI-19 侧栏 MCP 标签不裁断',async()=>{const g=await evaluate(`(()=>{const b=document.querySelector('#sideMcpBtn'),s=b.querySelector('span');return {text:s.textContent,right:s.getBoundingClientRect().right,container:document.querySelector('#sidebar').getBoundingClientRect().right,scroll:s.scrollWidth,width:s.clientWidth}})()`);assert.ok(g.right<=g.container+1&&g.scroll<=g.width+1&&!g.text.includes('http://'),JSON.stringify(g));});
   await issue('UI-20 后端搜索、禁用提示、群组计数及无匹配反馈',async()=>{await click('#runnerField');assert.match(await txt('#popList'),/即将支持/);assert.equal(await visible('#popSearchInput'),true);assert.equal(await evaluate('document.querySelectorAll("#popList [aria-disabled=true]").length'),2);await key('Escape');await view('activity');await click('#groupFilterField');assert.match(await txt('#popList'),/2 条/);await setInput('#popSearchInput','无匹配的群','input');assert.match(await txt('#popList'),/没有|无匹配|未找到|暂无/);});
   await issue('UI-21 保留用户展开的侧栏菜单',async()=>{await view('activity');await view('overview');assert.equal(await evaluate('document.querySelector("#sideActivityBtn").getAttribute("aria-expanded")'),'true');});
-  await issue('UI-22 等待安装顶栏有重启提示，配置标签不折行',async()=>{update.status='ready';emit('update.changed');await waitText('#updateState','等待安装');assert.match(await txt('#updatePill'),/重启|安装/);await click('#updatePill');await send('Emulation.setDeviceMetricsOverride',{width:800,height:540,deviceScaleFactor:1,mobile:false});await delay(200);assert.ok(await evaluate('["mirrorPrefix","feedURL"].every(id=>{const label=document.getElementById(id).previousElementSibling;return label.scrollWidth<=label.clientWidth+1 && label.getBoundingClientRect().height<25})'));await screenshot('audit-update-min');});
+  await issue('自定义轮次拒绝无效值，保存和刷新后仍使用同一上限',async()=>{
+    await view('settings');await click('[data-set-tab="guard"]');
+    await click('#turnsCustom');
+    const n=requests.length;
+    for(const value of ['0','101','1.5','']) {
+      await setInput('#customTurns',value,'input');await click('#saveTurns');
+      await waitText('#toast','请输入 1 至 100 的整数');
+    }
+    assert.equal(requests.slice(n).filter(r=>r.method==='PUT').length,0);
+    for(const value of [1,9,100]){
+      await setInput('#customTurns',String(value),'input');await click('#saveTurns');
+      await until(async()=>settings.guard.max_bot_turns===value && await evaluate('!document.querySelector("#saveTurns").disabled'),'自定义轮次保存');
+    }
+    await reset();await view('settings');await click('[data-set-tab="guard"]');
+    assert.equal(await evaluate('document.querySelector("#customTurns").value'),'100');
+    assert.ok(await visible('#customTurnRow'));await screenshot('guard-custom');
+    await click('[data-turns="4"]');
+    await until(async()=>settings.guard.max_bot_turns===4 && !(await visible('#customTurnRow')),'切回预设');
+  });
+  await issue('话题状态分类与计数同步，审批等待不混入处理中',async()=>{
+    await view('activity');
+    const initial=topic.status;
+    try {
+      for(const [status,label] of Object.entries({running:'处理中',sending:'待发送确认',t3_waiting:'待 T3 确认',active:'等待回复',done:'已完成',paused:'已暂停',error:'失败',escalated:'待拍板'})){
+        await click('[data-sub-filter="all"]');
+        topic.status=status;emit('topic.updated');
+        await until(async()=> (await txt('#activityListWrap .topic-group')).includes(label),label);
+        if (['running','active','escalated','done'].includes(status)){
+          await click('[data-sub-filter="'+status+'"]');
+          assert.equal(await evaluate('document.querySelectorAll("#activityListWrap .topic-group").length'),status==='done'?2:1);
+        } else {
+          await click('[data-sub-filter="running"]');await waitText('#activityListWrap','没有匹配的话题');
+        }
+      }
+    } finally {topic.status=initial;}
+  });
+  await issue('UI-22 等待安装顶栏有重启提示，配置标签不折行',async()=>{update.status='ready';emit('update.changed');await waitText('#updateState','等待安装');assert.match(await txt('#updatePill'),/重启|安装/);await click('#updatePill');await send('Emulation.setDeviceMetricsOverride',{width:800,height:540,deviceScaleFactor:1,mobile:false});await delay(200);assert.equal(await visible('#feedURL'),false);await waitText('#view-settings','确认后才会安装并重启');await click('#updateSources summary');assert.ok(await visible('#mirrorPrefix'));assert.ok(await evaluate('["mirrorPrefix","feedURL"].every(id=>{const label=document.getElementById(id).previousElementSibling;return label.scrollWidth<=label.clientWidth+1 && label.getBoundingClientRect().height<25})'));await screenshot('audit-update-min');});
   await issue('UI-23 快捷面板版本号及退出冲突任务数量',async()=>{await click('#trayBtn');assert.match(await txt('#trayPop'),/1\.0\.0/);await click('#trayQuit');await waitText('#quitDetails',fixture);assert.match(await txt('#quitModal'),/1\s*(个|条|项)/);assert.match(await txt('#quitDetails'),/待拍板/);});
   await issue('UI-24 真实总人数、缺失元数据说明、相对时间及轮次警示',async()=>{await view('feishu');assert.match(await txt('#view-feishu'),/2\s*(人|位|名|个成员)/);assert.match(await txt('#view-feishu'),/设备、本机标识不可用/);assert.match(await txt('#groupList'),/群类型、成员数不可用/);await view('activity');assert.match(await txt('#activityListWrap'),/天前/);assert.match(await txt('#activityListWrap .turn-m'),/▲/);await click('#activityListWrap [data-toggle-topic]');await until(()=>visible('#activityListWrap .msg-h .num'),'消息时间');assert.ok(await evaluate('document.querySelector("#activityListWrap .msg-h .num").title.length>document.querySelector("#activityListWrap .msg-h .num").textContent.length'));});
   await issue('UI-25 单选控件有可访问选中状态',async()=>{await view('settings');await click('[data-set-tab="general"]');await evaluate('document.querySelector("#themeSeg [data-th=dark]").focus()');await key('Enter');await until(()=>evaluate('document.documentElement.dataset.theme==="dark"'),'键盘切换主题');assert.ok(await evaluate(`(()=>{const e=document.querySelector('#themeSeg .on');return ['aria-pressed','aria-checked','aria-selected'].some(a=>e.getAttribute(a)==='true')})()`));});

@@ -33,8 +33,24 @@ try{
  for(const path of ['/api/overview','/api/topics','/api/feishu','/api/mcp/status','/api/settings','/api/update/status'])await (await get(path)).json();
  const init=await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'smoke',version:'1'}},1);assert.equal(init.result.protocolVersion,'2025-06-18');assert.ok(session);
  await rpc('notifications/initialized');
- const tools=await rpc('tools/list',{},2);assert.equal(tools.result.tools.length,4);
- const listed=await rpc('tools/call',{name:'feishu_list_colleagues',arguments:{}},3);assert.deepEqual(listed.result.structuredContent.colleagues,[]);console.log('MCP 初始化、四工具发现、通讯录读取通过');
+ const tools=await rpc('tools/list',{},2);assert.deepEqual(tools.result.tools.map(tool=>tool.name).sort(),[
+  'feishu_list_colleagues','feishu_ask_colleague','feishu_read_thread','feishu_reply_thread',
+  'kitchen_status','kitchen_catalog','kitchen_group_members','kitchen_topics',
+  'kitchen_preview_config','kitchen_apply_config','kitchen_control_topic',
+ ].sort());
+ // 离线进程能预览同一批改动，但无原生确认能力，整批必须保持未写入。
+ const snapshot=async id=>(await rpc('tools/call',{name:'kitchen_status',arguments:{}},id)).result.structuredContent;
+ const before=await snapshot(10);
+ const patch={max_bot_turns:7,listening:false};
+ const preview=await rpc('tools/call',{name:'kitchen_preview_config',arguments:patch},11);
+ assert.deepEqual(preview.result.structuredContent.patch,patch);
+ assert.equal(preview.result.structuredContent.applied,false);
+ assert.equal(preview.result.structuredContent.changed,true);
+ assert.deepEqual(await snapshot(12),before);
+ const refused=await rpc('tools/call',{name:'kitchen_apply_config',arguments:patch},13);
+ assert.equal(refused.result.isError,true);
+ assert.deepEqual(await snapshot(14),before);
+ const listed=await rpc('tools/call',{name:'feishu_list_colleagues',arguments:{}},3);assert.deepEqual(listed.result.structuredContent.colleagues,[]);console.log('MCP 初始化、11 项工具发现、配置预览及无界面写入拒绝、通讯录读取通过');
  await put('/api/feishu/credentials','PUT',{app_id:'offline_test',app_secret:'test-only',bot_name:'test'});
  await put('/api/feishu/team/import','POST',{allowed_groups:[{id:'oc_test',name:'验收群',enabled:true}],colleagues:[{id:'member',name:'同事',bot_open_id:'ou_test',user_open_id:'ou_human'}]});
  const rejected=rpc('tools/call',{name:'feishu_ask_colleague',arguments:{colleagues:['同事'],title:'测试',question:'不发送',chat_id:'oc_test'}},4);

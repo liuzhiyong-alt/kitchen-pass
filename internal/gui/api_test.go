@@ -86,5 +86,32 @@ func TestAPI(t *testing.T) {
 	for _, p := range []string{"/api/overview", "/api/mcp/status", "/api/update/status"} {
 		call(http.MethodGet, p, "", 200)
 	}
+	// 动态状态必须在筛选之前计算，等待回复与处理中互斥。
+	a.Ops.Running = func() map[string]bool { return map[string]bool{"t/one": true} }
+	call("POST", "/api/topics/t%2Fone/pause", `{}`, 200)
+	for _, filter := range []string{"running", "active"} {
+		if err := json.Unmarshal([]byte(call("GET", "/api/topics?status="+filter, "", 200)), &topics); err != nil {
+			t.Fatal(err)
+		}
+		if filter == "running" && (len(topics) != 1 || topics[0].Status != "running") || filter == "active" && len(topics) != 0 {
+			t.Fatalf("%s 筛选错误 %v", filter, topics)
+		}
+	}
+	a.Ops.Sending = func() map[string]bool { return map[string]bool{"t/one": true} }
+	if !strings.Contains(call("GET", "/api/topics?status=sending", "", 200), `"status":"sending"`) {
+		t.Fatal("未显示待发送确认")
+	}
+	call("GET", "/api/topics?status=invalid", "", 400)
+	call("POST", "/api/topics/t%2Fone/done", `{"done":true}`, 200)
+	if !strings.Contains(call("GET", "/api/topics?status=done", "", 200), `"status":"done"`) {
+		t.Fatal("手动完成无效")
+	}
+	call("POST", "/api/topics/t%2Fone/done", `{"done":false}`, 200)
+	call("PUT", "/api/settings", `{"guard":{"max_bot_turns":9}}`, 200)
+	if c.Snapshot().Guard.MaxBotTurns != 9 {
+		t.Fatal("未保存自定义轮次")
+	}
+	call("PUT", "/api/settings", `{"guard":{"max_bot_turns":101}}`, 400)
+	call("PUT", "/api/settings", `{"guard":{"max_bot_turns":1.5}}`, 400)
 	call("POST", "/api/health/recheck", `{}`, 503)
 }

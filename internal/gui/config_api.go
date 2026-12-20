@@ -14,6 +14,11 @@ import (
 func (a *API) applyConfig(ctx context.Context, change func(*config.Config) error) (bool, int, error) {
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
+	return a.applyConfigLocked(ctx, change)
+}
+
+// applyConfigLocked 要求调用者持有配置锁，让身份核对与保存共用同一事务。
+func (a *API) applyConfigLocked(ctx context.Context, change func(*config.Config) error) (bool, int, error) {
 	old := a.Config.Snapshot()
 	if err := a.Config.Update(change); err != nil {
 		return false, 400, err

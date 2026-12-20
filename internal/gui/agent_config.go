@@ -18,6 +18,9 @@ import (
 func (a Agent) AgentConfigure(ctx context.Context, p mcpserver.AgentPatch, apply bool) (any, error) {
 	before := a.Config.Snapshot()
 	app := a.Config.Secrets().AppID
+	if p.Listening != nil && *p.Listening && (a.Ops.Offline || before.Mode != config.ModeFull || app == "") {
+		return nil, errors.New("需配置飞书应用并启用完整模式才能监听")
+	}
 	next := before
 	next.Feishu.AllowedGroups = slices.Clone(before.Feishu.AllowedGroups)
 	next.Feishu.Colleagues = slices.Clone(before.Feishu.Colleagues)
@@ -42,10 +45,12 @@ func (a Agent) AgentConfigure(ctx context.Context, p mcpserver.AgentPatch, apply
 	if err := a.checkAgentTarget(ctx, p.Processing); err != nil {
 		return nil, err
 	}
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	if app != a.Config.Secrets().AppID {
 		return nil, errors.New("应用已变更")
 	}
-	_, _, err := a.applyConfig(ctx, func(c *config.Config) error {
+	_, _, err := a.applyConfigLocked(ctx, func(c *config.Config) error {
 		if ctx.Err() != nil || !reflect.DeepEqual(*c, before) {
 			return errors.New("配置已变更或请求已取消")
 		}
@@ -56,7 +61,7 @@ func (a Agent) AgentConfigure(ctx context.Context, p mcpserver.AgentPatch, apply
 		return nil, err
 	}
 	result["applied"] = true
-	result["members"] = next.Feishu.Colleagues
+	result["members"] = agentMembers(next.Feishu.Colleagues)
 	return result, nil
 }
 
@@ -75,6 +80,9 @@ func (a Agent) checkAgentTarget(ctx context.Context, p *config.Processing) error
 
 // applyAgentPatch 在独立副本中合并各项配置，任一群或成员无效即拒绝整批。
 func applyAgentPatch(c *config.Config, p mcpserver.AgentPatch) error {
+	if p.Listening != nil {
+		c.Listening = *p.Listening
+	}
 	if p.Processing != nil {
 		c.Processing = *p.Processing
 	}
@@ -125,6 +133,10 @@ func patchAgentMembers(f *config.FeishuConfig, p mcpserver.AgentPatch) error {
 			if i < 0 || seen[m.ID] {
 				return errors.New("成员不存在或重复")
 			}
+			// 空数组与缺省别名语义一致，保留原表示以免无效保存撤销信任。
+			if len(m.Aliases) == 0 && len(f.Colleagues[i].Aliases) == 0 {
+				m.Aliases = f.Colleagues[i].Aliases
+			}
 			f.Colleagues[i] = m
 		}
 		seen[m.ID] = true
@@ -135,6 +147,13 @@ func patchAgentMembers(f *config.FeishuConfig, p mcpserver.AgentPatch) error {
 // agentChangeSummary 为预览与原生窗口生成同一份说明，引用不可信字段，避免换行伪造操作。
 func agentChangeSummary(c config.Config, p mcpserver.AgentPatch) string {
 	var b strings.Builder
+	if p.Listening != nil {
+		if *p.Listening {
+			b.WriteString("开启飞书监听\n")
+		} else {
+			b.WriteString("关闭飞书监听\n")
+		}
+	}
 	if p.MaxBotTurns != nil {
 		fmt.Fprintf(&b, "自动轮次 %d → %d\n", c.Guard.MaxBotTurns, *p.MaxBotTurns)
 	}

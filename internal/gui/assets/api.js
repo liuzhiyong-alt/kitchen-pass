@@ -79,7 +79,7 @@ const refresh = {
 
 // 写入失败与写入成功但刷新失败是两个不同结果。
 let changing = false;
-const writeSelectors = '#modeField,#feishuSwitch,#traySwitch,#topListenBtn,#refreshBtn,#fmSaveBtn,#fmTestBtn,#testFeishuBtn,#mmSaveBtn,#syncTeamBtn,#importTeamBtn,#mcpPort,#runnerPort,#fmSaveTest,#fmAppId,#fmBotName,#fmSecret,[data-act-done],#mirrorPrefix,#feedURL,#updateCheck,#updateDownload,#updateApply,#updateDismiss,#themeBtn,#sideToggleA,#sideToggleB,#view-settings .segs button,#view-settings .switch,#mcpBindSeg button,[data-approval],[data-gsw],[data-delete-member],[data-act-reset],[data-act-pause],#confirmAction';
+const writeSelectors = '#modeField,#feishuSwitch,#traySwitch,#topListenBtn,#refreshBtn,#fmSaveBtn,#fmTestBtn,#testFeishuBtn,#mmSaveBtn,#syncTeamBtn,#importTeamBtn,#mcpPort,#runnerPort,#fmSaveTest,#fmAppId,#fmBotName,#fmSecret,[data-act-done],#customTurns,#saveTurns,#mirrorPrefix,#feedURL,#updateCheck,#updateDownload,#updateApply,#updateDismiss,#themeBtn,#sideToggleA,#sideToggleB,#view-settings .segs button,#view-settings .switch,#mcpBindSeg button,[data-approval],[data-gsw],[data-delete-member],[data-act-reset],[data-act-pause],#confirmAction';
 function syncBusyControls() {
   all(writeSelectors).forEach(b => {
     if (changing && !b.disabled) { b.disabled = true; b.dataset.busyDisabled = 'true'; }
@@ -131,14 +131,14 @@ function connectEvents() {
   const events = new EventSource('/api/events');
   events.addEventListener('open', () => { state.eventStatus = 'connected'; renderResourceStatus(); Object.values(refresh).forEach(fn => fn()); });
   events.addEventListener('error', () => { state.eventStatus = 'reconnecting'; renderResourceStatus(); });
-  events.addEventListener('status.changed', () => { refresh.overview(); refresh.feishu(); });
+  events.addEventListener('status.changed', () => { refresh.overview(); refresh.feishu(); refresh.settings(); });
   // 在途请求变化可能改变更新包的可安装状态。
   for(const name of ['topic.updated','approval.changed','mcp.called'])events.addEventListener(name,()=>{
     if(['ready','waiting'].includes(state.update?.status))refresh.update();
   });
   events.addEventListener('topic.updated', () => { refresh.topics(); refresh.overview(); loadMessages(); });
   events.addEventListener('mcp.called', () => { refresh.mcp(); refresh.overview(); });
-  events.addEventListener('approval.changed', () => { refresh.overview(); });
+  events.addEventListener('approval.changed', () => { refresh.overview(); refresh.topics(); });
   events.addEventListener('update.changed', refresh.update);
   events.addEventListener('app.draining', () => showToast('正在等待活跃话题处理完成后退出'));
   events.addEventListener('app.quit.confirm', () => quit());

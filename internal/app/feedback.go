@@ -36,7 +36,7 @@ func (b *Collaboration) waitFeedback(parent context.Context, p sendPlan, event f
 			return
 		}
 		for _, m := range items {
-			if m.FeishuMsgID == "" || m.FeishuMsgID == event.MessageID || (!strings.HasPrefix(m.Content, "【反馈】") && !strings.HasPrefix(m.Content, "【结论】")) {
+			if m.FeishuMsgID == "" || m.FeishuMsgID == event.MessageID || !store.IsFeedback(m.Content) {
 				continue
 			}
 			if m.Role == store.RolePeerAI {

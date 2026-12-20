@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -271,5 +272,122 @@ func TestInboxReopenAndRollback(t *testing.T) {
 	}
 	if rows, err = db.ListInbox(ctx); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
+	}
+}
+
+// TestLegacyFeedback 仅迁移有平台回执的末条反馈，用户重开后不能在下次启动时再次关闭。
+func TestLegacyFeedback(t *testing.T) {
+	dir := t.TempDir()
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	for _, id := range []string{"peer", "self", "draft", "later", "paused", "human"} {
+		topic := store.ThreadMapping{FeishuThreadID: id, RootMessageID: id, ChatID: "g", Status: store.StatusActive}
+		if id == "paused" {
+			topic.Status = store.StatusPaused
+		}
+		if err := db.UpsertThread(ctx, topic); err != nil {
+			t.Fatal(err)
+		}
+		msg := store.TopicMessage{FeishuThreadID: id, Role: store.RoleSelfAI, Content: "【反馈】已核验", FeishuMsgID: "receipt"}
+		if id == "peer" {
+			msg.Role = store.RolePeerAI
+		}
+		if id == "draft" {
+			msg.FeishuMsgID = ""
+		}
+		if id == "human" {
+			msg.Role = store.RolePeerHuman
+		}
+		if _, err := db.AppendTopicMessage(ctx, msg); err != nil {
+			t.Fatal(err)
+		}
+		if id == "later" {
+			msg.Content = "【追问】再核一下"
+			if _, err := db.AppendTopicMessage(ctx, msg); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// 将隔离数据库置于升级前的版本号。
+	raw, err := sql.Open("sqlite", filepath.Join(dir, "kitchen-pass.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = raw.Exec("PRAGMA user_version=0"); err != nil {
+		t.Fatal(err)
+	}
+	if err = raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.ListThreads(ctx, store.TopicFilter{Status: store.StatusDone})
+	if err != nil || len(rows) != 2 {
+		t.Fatal(rows, err)
+	}
+	for _, v := range rows {
+		if v.FeishuThreadID != "peer" && v.FeishuThreadID != "self" {
+			t.Fatal(v)
+		}
+	}
+	if err = db.SetDone(ctx, "peer", false); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	db, err = store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	v, err := db.GetThread(ctx, "peer")
+	if err != nil || v.Status != store.StatusActive {
+		t.Fatal(v, err)
+	}
+}
+
+// TestFinishRetry 验证旧草稿回执只影响当前失败轮次，不能覆盖新消息或人工暂停。
+func TestFinishRetry(t *testing.T) {
+	db, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := t.Context()
+	for _, tc := range []struct{ id, from, content, want string }{
+		{"question", store.StatusError, "【追问】还有其他条件吗", store.StatusActive},
+		{"answer", store.StatusError, "【反馈】已核实", store.StatusDone},
+		{"newer", store.StatusError, "【结论】已解决", store.StatusError},
+		{"paused", store.StatusPaused, "【反馈】已解决", store.StatusPaused},
+	} {
+		topic := store.ThreadMapping{FeishuThreadID: tc.id, RootMessageID: tc.id, ChatID: "g", Status: tc.from}
+		if err := db.UpsertThread(ctx, topic); err != nil {
+			t.Fatal(err)
+		}
+		msg := store.TopicMessage{FeishuThreadID: tc.id, Role: store.RoleGuard, Content: "超时"}
+		last, err := db.AppendTopicMessage(ctx, msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.id == "newer" {
+			msg.Role, msg.Content = store.RolePeerHuman, "新问题"
+			if _, err := db.AppendTopicMessage(ctx, msg); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := db.FinishRetry(ctx, tc.id, last, tc.content); err != nil {
+			t.Fatal(err)
+		}
+		got, err := db.GetThread(ctx, tc.id)
+		if err != nil || got.Status != tc.want {
+			t.Fatalf("%s 期望 %s，实际 %s，错误 %v", tc.id, tc.want, got.Status, err)
+		}
 	}
 }

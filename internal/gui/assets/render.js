@@ -1,7 +1,7 @@
 /* 五页界面渲染，保持原型的紧凑列表和表格视图。 */
 const statusLabels = {
-  t3_waiting:['amber','待 T3 确认'], active: ['muted','○ 等待回复'], running: ['accent','● 处理中'], escalated: ['amber','▲ 待拍板'],
-  paused: ['muted','■ 已暂停'], done: ['green','✓ 已收敛'], error: ['red','! 失败']
+  sending:['amber','待发送确认'], t3_waiting:['amber','待 T3 确认'], active: ['muted','○ 等待回复'], running: ['accent','● 处理中'], escalated: ['amber','▲ 待拍板'],
+  paused: ['muted','■ 已暂停'], done: ['green','✓ 已完成'], error: ['red','! 失败']
 };
 const roleLabels = {'self-human':'我方人类','peer-human':'对方人类','self-ai':'我方 AI','peer-ai':'对方 AI',guard:'护栏'};
 
@@ -187,7 +187,10 @@ function statusHtml(status) {
 function turnHtml(t) {
   const max = state.settings?.guard?.max_bot_turns;
   const turns = Number(t.consecutive_bot_turns) || 0;
-  const bars = Array.from({length: Math.min(50,Math.max(0,max || 0))},(_,i) => `<i class="${i < turns ? t.status === 'escalated' ? 'w' : 'f' : ''}"></i>`).join('');
+  // 长轮次按比例显示，右侧保留准确计数。
+  const segments = Math.min(8,Math.max(0,max || 0));
+  const filled = max ? Math.ceil(turns * segments / max) : 0;
+  const bars = Array.from({length: segments},(_,i) => `<i class="${i < filled ? t.status === 'escalated' ? 'w' : 'f' : ''}"></i>`).join('');
   return `<span class="turn-m"><span class="bars">${bars}</span>${t.status === 'escalated' ? '<span class="amber" title="待人工拍板">▲</span>' : ''}<span>${turns}/${max ? h(max) : '—'}</span></span>`;
 }
 function filteredTopics() {
@@ -204,11 +207,11 @@ function messagesHtml(t) {
     return `<div class="msg ${role}"><div class="msg-h"><span><span class="badge ${role === 'guard' ? 'amber' : role === 'self-ai' ? 'accent' : ''}">${roleLabels[role] || '未知角色'}</span> ${h(m.sender_name)}</span><span class="num" title="${h(time(m.created_at))}">${h(messageTime(m.created_at))}</span></div><div class="msg-b selectable">${h(m.content)}</div></div>`;
   }).join('') || empty('暂无消息');
   return `<div class="topic-expand">${messages}<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-    <button class="pop-btn ${t.status === 'escalated' ? 'primary' : ''}" data-act-feishu="${h(t.root_message_id)}">${t.status === 'escalated' ? '在飞书中拍板' : '在飞书中打开'} ↗</button>
+    <button class="pop-btn ${t.status === 'escalated' ? 'primary' : ''}" data-copy-topic="${h(t.topic_title)}" title="复制后可在飞书中搜索">${t.status === 'escalated' ? '复制待拍板话题' : '复制话题标题'}</button>
     <button class="pop-btn" data-act-reset="${h(t.feishu_thread_id)}">重置轮次</button>
     <button class="pop-btn" ${t.status==='done'?'hidden':''} data-act-pause="${h(t.feishu_thread_id)}">${t.status === 'paused' ? '恢复' : '暂停'}自动回复</button>
-    <button class="pop-btn" data-act-done="${h(t.feishu_thread_id)}" data-done="${t.status !== 'done'}">${t.status === 'done' ? '重新打开' : '标记收敛'}</button>
-    <button class="text-btn" data-act-copy="${h(t.t3_thread_id)}">复制 <code>${h(t.t3_thread_id)}</code></button></div></div>`;
+    <button class="pop-btn" data-act-done="${h(t.feishu_thread_id)}" data-done="${t.status !== 'done'}">${t.status === 'done' ? '重新打开' : '标记完成'}</button>
+    ${t.t3_thread_id ? `<button class="text-btn" data-act-copy="${h(t.t3_thread_id)}">复制会话 ID</button>` : ''}</div></div>`;
 }
 function topicRow(t, allowExpand) {
   const expanded = allowExpand && t.feishu_thread_id === state.expandedTopicId;
@@ -321,7 +324,13 @@ function renderSettings() {
   $('sidebar').inert = ui.navigation === 'top';
   document.documentElement.dataset.reduceMotion = ui.reduce_motion ? '1' : '0';
   select('#themeSeg button',theme,'th'); select('#navSeg button',ui.navigation || 'side','nav');
-  select('#maxTurnsSeg button',guard.max_bot_turns,'turns'); select('#timeoutSeg button',guard.timeout_seconds / 60,'m');
+  const custom=![2,4,6].includes(guard.max_bot_turns);
+  select('#maxTurnsSeg button',custom?'custom':guard.max_bot_turns,'turns');
+  if (document.activeElement!==$('customTurns')) {
+    $('customTurnRow').hidden=!custom;
+    inputValue('customTurns',guard.max_bot_turns);
+  }
+  select('#timeoutSeg button',guard.timeout_seconds / 60,'m');
   inputValue('runnerPort',s.runner?.t3_port || '');
   toggle('swAuto',ui.auto_start); toggle('swMotion',ui.reduce_motion); toggle('swNotify',ui.notifications); toggle('swQuit',ui.check_before_quit);
   toggle('swCheck',update.auto_check); toggle('swDownload',update.auto_download);

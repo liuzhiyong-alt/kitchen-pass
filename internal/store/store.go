@@ -93,6 +93,23 @@ func migrate(db *sql.DB) error {
 	if _, err := tx.Exec("CREATE INDEX IF NOT EXISTS idx_pending_inbox ON processed_messages(processed_at) WHERE pending<>''"); err != nil {
 		return err
 	}
+	// 只回填旧版末条已送达的反馈。迁移仅运行一次，避免再次关闭手动重开的任务。
+	var version int
+	if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version == 0 {
+		if _, err := tx.Exec(`UPDATE thread_mappings AS t SET status='done'
+   WHERE status='active' AND t3_pending='' AND EXISTS (
+    SELECT 1 FROM topic_messages m WHERE m.id=(SELECT max(id) FROM topic_messages WHERE feishu_thread_id=t.feishu_thread_id)
+    AND m.role IN ('self-ai','peer-ai') AND m.feishu_msg_id<>''
+    AND (trim(m.content) LIKE '【反馈】%' OR trim(m.content) LIKE '【结论】%'))`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("PRAGMA user_version=1"); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
