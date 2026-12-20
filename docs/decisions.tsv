@@ -50,3 +50,4 @@ ts	phase	decision	why	evidence	result
 2026-12-20T19:48:22+0800	start	接续 2026-12-20T19:09:03+0800 至 2026-12-20T19:23:30+0800 的移交验收	前端归位和移除冗余控件	Codex kp-layout-20261220 c22341e	按用户要求仅交付 main，暂不发布
 2026-12-20T19:48:22+0800	verify	独立 frontend，保留原生下拉和 Go 本机接口	多候选出现两个冗余搜索框	docs/evidence/layout-20261220.txt	竞态和 headless 各 15 包，48 项 Node，双端资源校验通过
 2026-12-20T19:49:46+0800	verify	README 使用真实产物名和 MCP 工具，未发布时提供源码路径	普通用户可直接复制给本机 Agent	docs/evidence/layout-20261220.txt	独立源码双平台构建、Mac 签名与离线启动通过。旧工作树仓库外备份，六份未提交快照已还原比对
+2026-12-20T19:58:34+0800	verify	515cdb4 迁移前端，3885a69 归档原型至 docs/archive 并将决策记录移至 docs/decisions.tsv	明确桌面确认及分步导入边界	README.md、docs/ACCEPTANCE.md	补充源码构建更新行为和验收记录索引
