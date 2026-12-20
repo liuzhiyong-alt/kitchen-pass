@@ -213,7 +213,7 @@ CREATE INDEX IF NOT EXISTS idx_mcp_logs_created ON mcp_call_logs(created_at DESC
 | **飞书与团队** | `PUT /api/feishu/groups/{chat_id}` | 开关指定协作群的白名单监听状态 |
 | **飞书与团队** | `POST /api/feishu/team` / `DELETE /api/feishu/team/{id}` | 新增/编辑/删除团队成员映射；支持 `POST /api/feishu/team/sync` 从协作群拉取 |
 | **飞书与团队** | `GET /api/feishu/team/export` / `POST /api/feishu/team/import` | 导出/导入自动脱敏的团队配置 JSON（绝不包含 `secrets.json`） |
-| **MCP 服务** | `GET /api/mcp/status` | 返回监听范围、端点地址、已注册 4 个工具清单及最近 50 条调用日志 |
+| **MCP 服务** | `GET /api/mcp/status` | 返回监听范围、端点地址、已注册 11 个工具清单及最近 50 条调用日志 |
 | **MCP 服务** | `PUT /api/mcp/config` | 仅修改本机端口并平滑重启监听 |
 | **设置** | `GET /api/settings` / `PUT /api/settings` | 读写执行后端覆盖、最大自动轮次、单次超时、外观/导航/开机自启/减少动效/退出检查 |
 | **自动更新** | `GET /api/update/status` | 返回当前版本号、更新状态机（`checking`/`latest`/`found`/`downloading`/`ready`/`error`）、新版本信息、下载进度与隐藏状态 |
@@ -252,7 +252,7 @@ CREATE INDEX IF NOT EXISTS idx_mcp_logs_created ON mcp_call_logs(created_at DESC
         1. 若发送者为人类（sender_type == "user"）：
            重置 consecutive_bot_turns = 0，仅记录的插话不显示查证中。
         2. 若发送者为其他 Bot（sender_type == "app"）：
-           检查 consecutive_bot_turns >= guard.max_bot_turns（默认 4）：
+           检查 consecutive_bot_turns >= guard.max_bot_turns（默认 4，可设 1 至 100）：
              - 若达上限：状态置 escalated，生成待审批的拍板提醒，结束。
              - 若未达上限：consecutive_bot_turns + 1。
         3. 按会话策略读取已授权的本话题增量历史（区分人/AI），若含飞书云文档链接则调用文档抽取器获取正文。
@@ -287,11 +287,18 @@ type AgentRunner interface {
 4. **会话选择**。按话题和每次新建均调用 `t3_thread_launch`，前者以应用、群、飞书话题为键持久关联，后者每个有效事件单独记录运行。新建传 `projectId`、必要时的 `modelSelection` 及 `workspaceStrategy`（`root`、`existing_worktree` 或经授权的 `worktree`）。已有会话用 `t3_thread_send`，普通续聊使用 `mode=queue`，全新上下文额外传 `freshContext=true`。能力不明时停用该选项，不静默续聊。共享会话不自动附带其他话题历史。
 5. **并发与回收**。同话题串行，固定会话跨话题排队，出队后重新检查应用、群、成员与目标。已有待处理请求时不向该会话投递。本轮提交后保存会话、轮次、绑定、消息身份和原截止时间。用 `t3_thread_wait` 等待指定轮次。返回 `waiting`，或 `running` 等待超时且该轮是活跃轮并有待处理请求时，显示「待 T3 确认」。用户在 T3 处理后自动读取原轮。桥接重启或服务暂时不可达时，只在原期限内按原绑定重连读取，不重新提交。超时、暂停、收敛、换绑或失去授权会停止续取。取消等待不保证停止 T3 中的任务。
 6. **结果与发送**。结构化模式必须校验 `output`，缺失时提示人工检查，不把 JSON 文本当协议结果。普通模式用 `t3_thread_read` 分页匹配同一 threadId、runId 的最终助手消息，拒绝截断、工具内容、其他轮次或来源不明的结果。在同一 SQLite 事务中清除待取标记并落地未发送草稿，收到平台回执后原位更新。原生确认后复核应用、群、话题、正文与授权。审批拒绝、过期、取消及失败单独记录，测试模式不进入发送链路。
-7. **状态与迁移**。话题已发送待回复为 `waiting_reply`，仅真实执行为 `running`，另有 `paused`、`escalated`、`done`、`error`。重置轮次不等于启动。审批和运行独立记录，创建飞书话题前不伪造映射。事务迁移保留旧消息、去重及关联，旧 active 无在途证据时不显示运行中。验收迁移重跑、失败回滚及重启对账。
+7. **状态与迁移**。话题等待回复为 `active`，本机待发送确认为 `sending`，仅真实执行为 `running`，另有 `paused`、`escalated`、`done`、`error`。重置轮次不等于启动。审批和运行独立记录，创建飞书话题前不伪造映射。事务迁移保留旧消息、去重及关联，旧 active 无在途证据时不显示运行中。验收迁移重跑、失败回滚及重启对账。
 8. **统计**。按本机自然日左闭右开统计新建话题。平均耗时取这些话题中最近一次正耗时的算术平均，无样本显示「—」。待拍板按当前未处理数，拦截量注明统计起点。MCP 服务、会话连接、飞书偏好与实际连接分别记录。读取失败不沿用绿色健康标记。
 
 ### 6.3 本地 Streamable HTTP MCP Server（`/mcp`）
-暴露 4 个工具供本地客户端共享。发起和回复均须本机原生确认。
+本地客户端可调用 11 个工具。4 项飞书协作工具保留原发送审批。其余 7 项用于本机管理。
+
+- `kitchen_status`、`kitchen_catalog`、`kitchen_group_members`、`kitchen_topics` 分别读取连接与配置、T3 目录、启用群成员和启用群话题。状态只报告是否配置提示词，不返回提示词正文或凭证。
+- `kitchen_preview_config` 校验批量补丁。`kitchen_apply_config` 在原生确认后再次检查目标、应用及配置快照。处理目标整体替换，监听、群、成员、提示词和护栏可一起提交。无界面时拒绝写入。
+- `kitchen_control_topic` 接受 pause、resume、done 和 reopen，确认后复核话题状态。列表与控制台共用运行状态，只有 active 叠加 sending 或 running，先计算后筛选。
+
+飞书协作工具如下。
+
 1. `feishu_list_colleagues`：无参，返回团队通讯录、别名、`bot_open_id` 及白名单群状态。
 2. `feishu_ask_colleague`：入参 `colleagues[]`, `title`, `question`, `doc_urls?`, `chat_id?`；自动拼装飞书 `<at user_id="ou_xxx">` 开启新话题，返回 `feishu_thread_id` 与飞书链接。
 3. `feishu_read_thread`：入参 `thread_id`, `limit?`；返回带 `[同事-姓名]` / `[AI-机器人名]` 清晰标注的完整话题记录。
@@ -407,7 +414,7 @@ kitchen-pass/
 │   ├── feishu/                # WebSocket 长连接、OpenAPI 封装、云文档正文抽取
 │   ├── runner/                # AgentRunner 接口 + T3CodeRunner（自动探测 + /mcp 客户端）
 │   ├── bridge/                # 5 层硬过滤、按 thread_id 串行 Worker、轮次护栏与状态机
-│   ├── mcpserver/             # 本地 Streamable HTTP MCP Server（4 个工具）
+│   ├── mcpserver/             # 本地 Streamable HTTP MCP Server（11 个工具）
 │   ├── update/                # Feed 检测、SHA-256 校验、darwin RENAME_SWAP / win MoveFileEx
 │   ├── autostart/             # macOS LaunchAgent / Windows 注册表自启
 │   ├── singleinstance/        # 单实例锁与已有实例窗口唤醒

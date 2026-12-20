@@ -187,7 +187,7 @@ flowchart TB
   └─ 通过校验 → 立刻返回 nil 给飞书，投递到该 thread_id 专属的串行队列：
         1. 检查该 thread_id 连续 Bot 自动回复轮次（bot_turns）：
            - 若人刚在话题里插过话 → 重置连续 Bot 计数为 0！
-           - 若连续 Bot 轮次 >= max_bot_turns（默认 4） → 停止调 AI，生成待审批的拍板提醒。
+           - 若连续 Bot 轮次 >= max_bot_turns（默认 4，可设 1 至 100） → 停止调 AI，生成待审批的拍板提醒。
         2. 按策略读取获准的本话题历史消息（区分人/AI），若消息含飞书云文档链接则自动抽取正文。
         3. 调用 Runner（V1: T3 Code 直连）按 T3 授权执行。
         4. 通过本机原生确认后回复同一 thread_id，更新 SQLite 记录与轮次计数，按需发桌面通知。
@@ -278,7 +278,7 @@ type AgentRunner interface {
      - 团队通讯录表格：支持**「从协作群一键导入成员与机器人」**，并支持导出/导入脱敏 JSON；
      - （V1.5）可选区块：**「个人云文档读取授权（飞书扫码登录）」** 状态与授权按钮。
      - 消息处理配置见第 5.3 节。
-   - **MCP 服务**：本机地址、配置复制、接入引导、四工具及脱敏调用记录。
+   - **MCP 服务**：本机地址、配置复制、接入引导、11 项工具及脱敏调用记录。
    - **设置（Settings）**：
      - 执行后端选择：默认 **T3 Code（自动探测）**，预留 ACP / CLI 模板入口；
      - 防护参数：最大自动互聊轮次（默认 4）、单次回复超时（默认 5 分钟）；
@@ -302,7 +302,7 @@ kitchen-pass/
 │   ├── feishu/                # 飞书 WebSocket 长连接、OpenAPI 封装、文档读取、OAuth
 │   ├── bridge/                # 核心编排引擎（4层过滤、串行队列、轮次护栏、状态机）
 │   ├── runner/                # AgentRunner 接口 + T3CodeRunner（V1）+ 预留 ACP/CLI（V2）
-│   ├── mcpserver/             # 本地 Streamable HTTP MCP Server（4 个工具）
+│   ├── mcpserver/             # 本地 Streamable HTTP MCP Server（11 个工具）
 │   ├── autostart/             # macOS LaunchAgent / Windows 注册表开机自启
 │   └── gui/                   # Wails v3 托盘/菜单栏、窗口管理、/api/* 与 embed 前端资源
 │       └── assets/            # 轻量 HTML/CSS/JS 页面

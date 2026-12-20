@@ -33,3 +33,9 @@ ts	phase	decision	why	evidence	result
 2026-12-20T16:45:35+08:00	verify	双机真实话题回查及两端各三轮只读排障通过	普通群根消息映射与重审倒计时，送达未知先核对原话题	docs/ACCEPTANCE.md#dual-host	Windows 过期后经 MCP 重新申请发送，两端各一次，测试群和自动处理已关闭
 2026-12-20T17:06:14+08:00	verify	双机真实讨论5条消息，双方各自首轮确认后自动追问和总结	原话题与原机器人临时授权，入站持久化，未知交接不重复提交	docs/ACCEPTANCE.md#discussion	两端MCP回查一致，未提及的结论需主动读，已收回授权并恢复配置
 2026-12-20T17:33:50+08:00	verify	按群信任对端并按发起目标回收反馈	真人补充和话题资料只作参考，终止反馈不触发任务	docs/ACCEPTANCE.md#materials	双端真实资料讨论及 MCP 澄清问题通过，测试信任已撤销
+2026-12-20T18:03:08+0800	start	接手 2026-12-09T14:42:00 至 2026-12-20T17:33:50 的已有记录	本轮只优化第一版使用体验，不发布	0237248	起点与 origin/main 相同
+2026-12-20T18:03:08+0800	frame	先复现终止反馈、动态筛选与桌面跳转	旧版收到反馈仍等待，处理中查询返回 500，Mac 点击无反馈	internal/bridge/worker.go,internal/gui/api.go,internal/gui/assets/events.js	按独立单元补行为回归
+2026-12-20T18:16:57+0800	verify	将自动结束限制为有回执的反馈或结论	避免把普通对话误判为完成	internal/bridge/completion_test.go,docs/ACCEPTANCE.md	Mac 四条历史记录迁移三条，普通回复保持等待
+2026-12-20T18:16:57+0800	verify	批量预览和本机确认分离	保留发送与授权边界	scripts/smoke.mjs,internal/gui/agent_test.go	15 包竞态、44 项回归和离线冒烟通过，Mac 原生确认后恢复 6 轮并核对文件
+2026-12-20T18:16:57+0800	decision	复制标题，折叠更新来源，更换出餐铃	飞书直达不可靠，保留团队更新源兼容	internal/gui/uitest/audit.test.mjs,build/icons	未发布
+2026-12-20T18:20:52+0800	fix	让无别名的真实成员可直接回填	原状态返回 null 不符合数组入参	internal/gui/agent_test.go TestAgentMemberRoundTrip	先复现失败，修复后 Mac 实机回填两名成员 changed=false，五项预览不落盘
