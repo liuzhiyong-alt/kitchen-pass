@@ -1,7 +1,16 @@
 name: Release
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 重新构建已存在的版本标签（如 v0.1.0）
+        required: true
+        type: string
   push:
     tags: ['v*']
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 permissions:
   contents: read
@@ -22,21 +31,30 @@ jobs:
             asset: kitchen-pass-windows-amd64.exe
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.23.0'
+          package-manager-cache: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
       - name: Verify Go and release feed
         shell: bash
         run: |
-          mise exec -- go test ./...
-          mise exec -- go vet ./...
-          mise exec -- node --test build/release.test.mjs
+          go test ./...
+          go vet ./...
+          node --test build/release.test.mjs
       - name: Verify browser UI on Windows
         if: matrix.platform == 'windows'
         shell: bash
-        run: mise exec -- node --test frontend/tests/ui.test.mjs
+        run: node --test frontend/tests/ui.test.mjs
       - name: Native release build
         shell: bash
-        run: mise exec -- node build/release.mjs build '${{ matrix.platform }}' '${{ matrix.arch }}' "$GITHUB_REF_NAME"
+        run: node build/release.mjs build '${{ matrix.platform }}' '${{ matrix.arch }}' "$RELEASE_TAG"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
@@ -49,8 +67,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.23.0'
+          package-manager-cache: false
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -59,12 +83,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > dist/release-notes.md
-          mise exec -- node build/release.mjs feed dist "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" dist/release-notes.md
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$RELEASE_TAG" --jq .body > dist/release-notes.md
+          node build/release.mjs feed dist "$RELEASE_TAG" "$GITHUB_REPOSITORY" dist/release-notes.md
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+          gh release create "$RELEASE_TAG" --verify-tag --generate-notes \
             dist/kitchen-pass-darwin-arm64.zip dist/kitchen-pass-windows-amd64.exe \
             dist/latest.json dist/checksums.txt
