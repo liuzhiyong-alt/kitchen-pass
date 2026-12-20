@@ -21,9 +21,9 @@ WINDOWS_ARCH ?= amd64
 run:
 	mise exec -- go run . $(ARGS)
 
-# 构建 macOS 正式应用，仅能在 macOS 上执行，生成签名后的 .app 和 .zip 压缩包。
+# 构建 macOS 正式应用，仅能在 macOS 上执行，生成签名后的 .app 、首装 .dmg 和更新 .zip。
 # 用法：make build-darwin VERSION=0.2.0
-# 输出：dist/Kitchen Pass.app、dist/kitchen-pass-darwin-arm64.zip（默认架构）。
+# 输出：dist/Kitchen Pass.app、dist/kitchen-pass-darwin-arm64.{dmg,zip}（默认架构）。
 build-darwin:
 	mise exec -- node build/release.mjs build darwin $(DARWIN_ARCH) $(VERSION)
 

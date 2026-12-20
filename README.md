@@ -16,7 +16,7 @@
 
 2. 缺少 Kitchen Pass 时，先查询这个仓库的 GitHub Releases，选择最新稳定版中匹配系统和架构的安装包。
    下载同一版本的 checksums.txt，比对 SHA-256，校验失败就停止安装并报告。
-   Mac 解压后安装到用户的 Applications 目录，Windows 放到用户本地应用目录。
+   Mac 优先打开 DMG（旧版可解压 ZIP），将应用复制到用户的 Applications 目录，Windows 放到用户本地应用目录。
    如果还没有稳定版或缺少对应架构的包，在独立目录检出官方 main，按 README 的源码构建步骤构建本机版本。
    先检查所需工具，缺少时使用官方来源补齐。不要覆盖现有开发目录，不要绕过系统安全提示。
    无法访问仓库时说明具体原因，不要从第三方镜像猜下载地址。
@@ -58,8 +58,10 @@
 
 | 电脑 | 下载文件 | 安装方式 |
 | --- | --- | --- |
-| Apple Silicon Mac | `kitchen-pass-darwin-arm64.zip` | 校验后解压，将 Kitchen Pass.app 放进「应用程序」 |
-| Windows x64 | `kitchen-pass-windows-amd64.exe` | 校验后放入固定目录，双击运行。缺少 WebView2 时安装微软官方运行时 |
+| Apple Silicon Mac | `kitchen-pass-darwin-arm64.dmg` | 校验后打开镜像，将 Kitchen Pass.app 拖到 Applications，推出镜像后从「应用程序」启动 |
+| Windows x64 | `kitchen-pass-windows-amd64.exe` | 免安装，校验后放入固定目录，双击运行。缺少 WebView2 时安装微软官方运行时 |
+
+Mac 的 ZIP 仍用于自动更新。旧版没有 DMG 时，可解压 ZIP 后安装。Mac 版使用本地签名，未经苹果公证，Windows 版未签名。首次打开时系统可能提示无法验证开发者或发布者，请先确认下载来源和校验值。
 
 在下载目录用 macOS 的 `shasum -a 256 文件名` 或 PowerShell 的 `Get-FileHash 文件名 -Algorithm SHA256` 核对摘要。关闭窗口后程序仍可在菜单栏或托盘运行。需要完全退出时使用托盘菜单。
 
@@ -133,7 +135,7 @@ mise install
 按系统选择一条命令。这里用 `0.0.0` 标记本地构建。它仍会按设置检查正式版更新，离线测试可使用 `--offline`。
 
 ```sh
-# Apple Silicon Mac，输出 dist/Kitchen Pass.app
+# Apple Silicon Mac，在 dist 下生成 Kitchen Pass.app、首装 DMG 和更新 ZIP
 mise exec -- node build/release.mjs build darwin arm64 0.0.0
 
 # Windows x64，输出 dist/kitchen-pass-windows-amd64.exe

@@ -77,6 +77,25 @@ jobs:
             codesign --verify --deep --strict "$RUNNER_TEMP/verify/Kitchen Pass.app"
             node scripts/smoke.mjs "$RUNNER_TEMP/verify/Kitchen Pass.app/Contents/MacOS/kitchen-pass"
           fi
+      - name: Verify drag-and-drop installation from DMG
+        if: matrix.platform == 'darwin'
+        shell: bash
+        run: |
+          mount="$RUNNER_TEMP/mounted-dmg"
+          hdiutil attach dist/kitchen-pass-darwin-arm64.dmg -readonly -nobrowse -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          test "$(readlink "$mount/Applications")" = /Applications
+          app="$RUNNER_TEMP/installed/Kitchen Pass.app"
+          ditto "$mount/Kitchen Pass.app" "$app"
+          codesign --verify --deep --strict "$app"
+          cmp "$app/Contents/MacOS/kitchen-pass" "$RUNNER_TEMP/verify/Kitchen Pass.app/Contents/MacOS/kitchen-pass"
+          node scripts/smoke.mjs "$app/Contents/MacOS/kitchen-pass"
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'darwin'
+        with:
+          name: kitchen-pass-darwin-arm64.dmg
+          path: dist/kitchen-pass-darwin-arm64.dmg
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
@@ -112,5 +131,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$RELEASE_TAG" --verify-tag --generate-notes \
-            dist/kitchen-pass-darwin-arm64.zip dist/kitchen-pass-windows-amd64.exe \
+            dist/kitchen-pass-darwin-arm64.dmg dist/kitchen-pass-darwin-arm64.zip dist/kitchen-pass-windows-amd64.exe \
             dist/latest.json dist/checksums.txt
