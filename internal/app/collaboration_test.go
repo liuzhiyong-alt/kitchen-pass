@@ -14,13 +14,17 @@ import (
 
 // fakeConversation 在内存中记录普通发送调用，绝不连接真实平台。
 type fakeConversation struct {
-	writes int
-	last   string
+	ordinary bool
+	writes   int
+	last     string
 }
 
 func (f *fakeConversation) SendTopic(_ context.Context, chat, content string, authorized bool) (feishu.Event, error) {
 	f.writes++
 	f.last = content
+	if f.ordinary {
+		return feishu.Event{MessageID: "om_start", RootMessageID: "om_start", ChatID: chat, Content: content}, nil
+	}
 	return feishu.Event{ThreadID: "thread", MessageID: "root", RootMessageID: "root", ChatID: chat, Content: content}, nil
 }
 func (f *fakeConversation) Reply(_ context.Context, root, content string, authorized bool) (feishu.Event, error) {
@@ -118,4 +122,24 @@ func TestCollaborationPersistence(t *testing.T) {
 	if _, err = b.AskColleague(ctx, r); err == nil || fake.writes != 2 {
 		t.Fatal("changed whitelist allowed send")
 	}
+	// 同一发送接口在普通群里允许缺少平台话题 ID。
+	if err := cfg.Update(func(c *config.Config) error { c.Feishu.AllowedGroups[0].Enabled = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	fake.ordinary = true
+	approve(mcpserver.SendRequest{Ask: &r})
+	start, err := b.AskColleague(ctx, r)
+	if err != nil || start.FeishuThreadID != "om_start" || fake.writes != 3 {
+		t.Fatalf("普通群根消息建档失败 %v %v", start, err)
+	}
+	history, err := b.ReadThread(ctx, mcpserver.ReadThreadRequest{ThreadID: start.FeishuThreadID, Limit: 10})
+	if err != nil || len(history.Messages) != 1 || history.Messages[0].FeishuMsgID != "om_start" || history.Messages[0].Role != store.RoleSelfAI {
+		t.Fatalf("普通群历史读取失败 %v %v", history, err)
+	}
+
+}
+
+// ReadRootThread 以普通群根消息模拟首次回复前的历史读取。
+func (f *fakeConversation) ReadRootThread(_ context.Context, chat, root string, _ int) ([]feishu.Event, error) {
+	return []feishu.Event{{MessageID: root, ChatID: chat, Content: f.last, SenderID: "test_app", SenderType: "app"}}, nil
 }

@@ -52,7 +52,7 @@ func New(cfg Config) (*Client, error) {
 // newClient 允许包内测试替换传输，生产仅使用默认 HTTPS 传输，禁止重定向。
 func newClient(cfg Config, transport http.RoundTripper) *Client {
 	h := &http.Client{Transport: transport, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	c := &larkcore.Config{BaseUrl: cfg.Domain, AppId: cfg.AppID, AppSecret: cfg.AppSecret, AppType: larkcore.AppTypeSelfBuilt, EnableTokenCache: true, HttpClient: h, Logger: quietLogger{}}
+	c := &larkcore.Config{BaseUrl: cfg.Domain, AppId: cfg.AppID, AppSecret: cfg.AppSecret, AppType: larkcore.AppTypeSelfBuilt, EnableTokenCache: true, HttpClient: limitedHTTP{h}, Logger: quietLogger{}}
 	larkcore.NewSerialization(c)
 	return &Client{config: c, http: h}
 }
@@ -64,6 +64,9 @@ func (quietLogger) Debug(context.Context, ...interface{}) {}
 func (quietLogger) Info(context.Context, ...interface{})  {}
 func (quietLogger) Warn(context.Context, ...interface{})  {}
 func (quietLogger) Error(context.Context, ...interface{}) {}
+
+// ErrNetwork 标记无法确认请求结果的网络或 SDK 错误，不暴露地址与凭证。
+var ErrNetwork = errors.New("feishu: network request failed")
 
 // APIError 只保留操作名和数字状态，服务端自由文本可能含凭证，绝不透传。
 type APIError struct {
@@ -92,7 +95,7 @@ func (c *Client) call(ctx context.Context, op, method, path string, query url.Va
 		if errors.As(err, &codeError) {
 			return &APIError{Operation: op, Code: codeError.Code}
 		}
-		return fmt.Errorf("feishu: %s request failed", op)
+		return fmt.Errorf("feishu: %s request failed: %w", op, ErrNetwork)
 	}
 	var envelope struct {
 		Code *int `json:"code"`

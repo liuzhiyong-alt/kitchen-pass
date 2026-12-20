@@ -32,7 +32,11 @@ async function request(path, method = 'GET', body, sensitive = false) {
   try { data = raw ? JSON.parse(raw) : null; } catch { /* 非 JSON 时使用 HTTP 状态。 */ }
   // 更新状态中的 error 是业务状态，而非 HTTP 请求失败。
   if (!response.ok || data === null || (data?.error && !(path === 'update/status' && response.ok && data.status === 'error'))) {
-    const error = new Error(!sensitive && data?.error ? String(data.error) : `请求失败（HTTP ${response.status}）`);
+    // 只展示本地白名单文案，敏感操作不透传服务器原文。
+    const reasons = new Map([['auth','请核对 App ID 和 App Secret。'],['permission','请检查应用权限并发布新版本。'],
+      ['member_permission','机器人无法读取群成员。请在飞书开放平台为应用身份开通「获取群成员列表」(im:chat.members:read)，发布生效后再同步。无需重新登录个人账号。'],
+      ['network','连接失败，请检查网络后重试。'],['groups','机器人身份已获取，但群列表读取失败，请核对群权限。'],['members','读取群成员失败，请检查机器人是否在群内以及成员读取权限。'],['service','飞书服务不可用，请检查运行模式。']]);
+    const error = new Error(reasons.get(data?.reason) || (!sensitive && data?.error ? String(data.error) : `请求失败（HTTP ${response.status}）`));
     error.status = response.status;
     error.details = sensitive ? null : data;
     throw error;
@@ -75,7 +79,7 @@ const refresh = {
 
 // 写入失败与写入成功但刷新失败是两个不同结果。
 let changing = false;
-const writeSelectors = '#modeField,#feishuSwitch,#traySwitch,#topListenBtn,#refreshBtn,#fmSaveBtn,#fmTestBtn,#testFeishuBtn,#mmSaveBtn,#syncTeamBtn,#importTeamBtn,#mcpPort,#runnerPort,#guardPrompt,#mirrorPrefix,#feedURL,#updateCheck,#updateDownload,#updateApply,#updateDismiss,#themeBtn,#sideToggleA,#sideToggleB,#view-settings .segs button,#view-settings .switch,#mcpBindSeg button,[data-approval],[data-gsw],[data-delete-member],[data-act-reset],[data-act-pause],#confirmAction';
+const writeSelectors = '#modeField,#feishuSwitch,#traySwitch,#topListenBtn,#refreshBtn,#fmSaveBtn,#fmTestBtn,#testFeishuBtn,#mmSaveBtn,#syncTeamBtn,#importTeamBtn,#mcpPort,#runnerPort,#fmSaveTest,#fmAppId,#fmBotName,#fmSecret,[data-act-done],#mirrorPrefix,#feedURL,#updateCheck,#updateDownload,#updateApply,#updateDismiss,#themeBtn,#sideToggleA,#sideToggleB,#view-settings .segs button,#view-settings .switch,#mcpBindSeg button,[data-approval],[data-gsw],[data-delete-member],[data-act-reset],[data-act-pause],#confirmAction';
 function syncBusyControls() {
   all(writeSelectors).forEach(b => {
     if (changing && !b.disabled) { b.disabled = true; b.dataset.busyDisabled = 'true'; }
@@ -128,6 +132,10 @@ function connectEvents() {
   events.addEventListener('open', () => { state.eventStatus = 'connected'; renderResourceStatus(); Object.values(refresh).forEach(fn => fn()); });
   events.addEventListener('error', () => { state.eventStatus = 'reconnecting'; renderResourceStatus(); });
   events.addEventListener('status.changed', () => { refresh.overview(); refresh.feishu(); });
+  // 在途请求变化可能改变更新包的可安装状态。
+  for(const name of ['topic.updated','approval.changed','mcp.called'])events.addEventListener(name,()=>{
+    if(['ready','waiting'].includes(state.update?.status))refresh.update();
+  });
   events.addEventListener('topic.updated', () => { refresh.topics(); refresh.overview(); loadMessages(); });
   events.addEventListener('mcp.called', () => { refresh.mcp(); refresh.overview(); });
   events.addEventListener('approval.changed', () => { refresh.overview(); });

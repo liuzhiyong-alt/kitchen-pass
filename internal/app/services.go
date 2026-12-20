@@ -15,6 +15,7 @@ import (
 
 // Services 管理飞书连接与 T3 真实健康状态。生命周期与配置读取分开，避免重连互相抢占。
 type Services struct {
+	fixedTurn        chan struct{}
 	cfg              *config.Manager
 	events           *gui.Events
 	ctx              context.Context
@@ -30,7 +31,7 @@ type Services struct {
 
 // NewServices 创建外部连接管理器，不立即建立网络连接。
 func NewServices(ctx context.Context, cfg *config.Manager, events *gui.Events, offline bool) *Services {
-	return &Services{cfg: cfg, events: events, ctx: ctx, offline: offline}
+	return &Services{fixedTurn: make(chan struct{}, 1), cfg: cfg, events: events, ctx: ctx, offline: offline}
 }
 
 // Health 返回最新健康检查快照。
@@ -54,10 +55,18 @@ func (s *Services) ClientForApp(expectedApp string) (*feishu.Client, error) {
 // Runner 返回配置对应的 T3 探测器。
 func (s *Services) Runner() *runner.T3CodeRunner {
 	r := s.cfg.Snapshot().Runner
-	return runner.NewT3CodeRunner(runner.T3Options{Origin: r.T3Origin, Port: r.T3Port, BearerToken: os.Getenv("KITCHEN_PASS_T3_MCP_TOKEN")})
+	opts := runner.T3Options{Origin: r.T3Origin, Port: r.T3Port, BearerToken: os.Getenv("KITCHEN_PASS_T3_MCP_TOKEN")}
+	if opts.BearerToken == "" {
+		sec := s.cfg.Secrets()
+		if origin, err := runner.LocalOrigin(opts); err == nil && origin == sec.T3Origin {
+			opts.Origin = origin
+			opts.BearerToken = sec.T3Token
+		}
+	}
+	return runner.NewT3CodeRunner(opts)
 }
 
-// Recheck 重新探测本机 MCP 服务，区分连通与只读执行能力。
+// Recheck 重新探测本机 MCP 服务，区分连通与会话工具可用性。
 func (s *Services) Recheck(ctx context.Context) error {
 	if s.offline {
 		return errors.New("离线模式")
@@ -66,7 +75,7 @@ func (s *Services) Recheck(ctx context.Context) error {
 	defer cancel()
 	h := s.Runner().HealthCheck(ctx)
 	s.mu.Lock()
-	s.health.T3Ready = h.Available && h.ReadOnlyAvailable
+	s.health.T3Ready = h.Available && h.ExecutionBlocked == ""
 	s.health.T3Connected = h.Available
 	s.health.T3Port = h.Port
 	s.health.T3Detail = h.ExecutionBlocked

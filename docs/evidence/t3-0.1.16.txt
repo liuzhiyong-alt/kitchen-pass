@@ -1,0 +1,108 @@
+隔离实验，摘录 OAuth、权限、去重、排队及等待结果。UUID 已省略。
+readlog Approve Read only
+readlog oauth 200
+readlog 2025-06-18
+readlog t3_thread_send {"_tag":"OrchestratorMcpFailure","code":"capability_denied"}
+readlog t3_thread_launch {"_tag":"OrchestratorMcpFailure","code":"capability_denied"}
+control Approve Supervised
+control oauth 200
+control 2025-06-18
+control t3_thread_send {"_tag":"OrchestratorMcpFailure","code":"runtime_mode_escalation_denied"}
+control same run true run:thread:mcp%3A…:ordinal:4
+control second run:thread:mcp%3A…:ordinal:5 queued
+control t3_thread_wait {"threadId":"mcp:…","runId":"run:thread:mcp%3A…:ordinal:4","status":"completed","timedOut":false}
+control t3_thread_wait {"threadId":"mcp:…","runId":"run:thread:mcp%3A…:ordinal:5","status":"completed","timedOut":false}
+result Approve Supervised
+result oauth 200
+result 2025-06-18
+result t3_thread_wait {"threadId":"mcp:…","runId":"run:thread:mcp%3A…:ordinal:1","status":"completed","timedOut":false}
+result t3_thread_wait {"threadId":"mcp:…","runId":"run:thread:mcp%3A…:ordinal:2","status":"completed","timedOut":false}
+result t3_thread_wait {"threadId":"mcp:…","runId":"run:thread:mcp%3A…:ordinal:3","status":"completed","timedOut":false}
+wtlog Approve Supervised
+wtlog oauth 200
+wtlog 2025-06-18
+wtlog t3_thread_wait {"threadId":"mcp:…","runId":"run:thread:mcp%3A…:ordinal:1","status":"completed","timedOut":true}
+exlog Approve Supervised
+exlog oauth 200
+exlog 2025-06-18
+exlog t3_thread_wait {"threadId":"mcp:…","runId":"run:thread:mcp%3A…:ordinal:1","status":"completed","timedOut":false}
+
+MCP 读回结果，answers 为轮次序号及正文。分支和工作树末级目录取自隔离实例投影。
+[
+  {
+    "title": "KP-context",
+    "mode": "approval-required",
+    "status": "completed",
+    "model": "gpt-6-luna",
+    "answers": [
+      [
+        "1",
+        "orchid-85371"
+      ],
+      [
+        "2",
+        "orchid-85371"
+      ],
+      [
+        "3",
+        "EMPTY"
+      ],
+      [
+        "4",
+        "UNAVAILABLE"
+      ],
+      [
+        "5",
+        "QUEUE_OK"
+      ]
+    ],
+    "branch": "main",
+    "worktree": null
+  },
+  {
+    "title": "KP-existing",
+    "mode": "approval-required",
+    "status": "completed",
+    "model": "gpt-6-luna",
+    "answers": [
+      [
+        "1",
+        "{\"reply\":\"KP_OK\"}"
+      ]
+    ],
+    "branch": "codex/kp-lab",
+    "worktree": "codex-kp-lab-123a2d949f7f1968"
+  },
+  {
+    "title": "KP-worktree",
+    "mode": "approval-required",
+    "status": "completed",
+    "model": "gpt-6-luna",
+    "answers": [
+      [
+        "1",
+        "{\"reply\":\"KP_OK\"}"
+      ]
+    ],
+    "branch": "codex/kp-lab",
+    "worktree": "codex-kp-lab-123a2d949f7f1968"
+  },
+  {
+    "title": "KP-isolated",
+    "mode": "full-access",
+    "status": "completed",
+    "model": "gpt-6-luna",
+    "answers": [
+      [
+        "1",
+        "maple-637"
+      ],
+      [
+        "2",
+        "maple-637"
+      ]
+    ],
+    "branch": "main",
+    "worktree": null
+  }
+]

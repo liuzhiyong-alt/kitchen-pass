@@ -34,3 +34,25 @@ func TestApprovalRequiresNative(t *testing.T) {
 		t.Fatalf("native-approved: %d %d", got, calls)
 	}
 }
+
+// TestDiscussionNeedsSeparateApproval 普通确认不可替代连续讨论所需的原生授权。
+func TestDiscussionNeedsSeparateApproval(t *testing.T) {
+	called := false
+	a := &API{Events: NewEvents(), Ops: Operations{ConfirmApproval: func(context.Context, string) bool { return true }, DecideApproval: func(string, bool) error { called = true; return nil }}}
+	submit := func() int {
+		r := httptest.NewRequest("POST", "http://127.0.0.1:18900/api/approvals/test", strings.NewReader(`{"allow":true,"discussion":true}`))
+		r.Header.Set("Origin", "http://"+r.Host)
+		r.SetPathValue("id", "test")
+		w := httptest.NewRecorder()
+		a.approve(w, r)
+		return w.Code
+	}
+	if submit() != 403 || called {
+		t.Fatal("缺少专用授权应拒绝")
+	}
+	confirmed := ""
+	a.Ops.ApproveDiscussion = func(ctx context.Context, id string) error { confirmed = id; return nil }
+	if submit() != 200 || confirmed != "test" || called {
+		t.Fatal("错误使用普通授权")
+	}
+}

@@ -276,8 +276,16 @@ func (m *Manager) Apply(ctx context.Context, confirmed bool, restart func() erro
 	if !confirmed {
 		return errors.New("安装更新需要用户明确确认")
 	}
+	return m.ApplyApproved(ctx, m.Status(), restart)
+}
+
+// ApplyApproved 在同一操作锁内复核用户确认过的候选，防止同版本包在弹窗期间被刷新替换。
+func (m *Manager) ApplyApproved(ctx context.Context, candidate Status, restart func() error) error {
 	m.op.Lock()
 	defer m.op.Unlock()
+	if candidate.State != "ready" || candidate.NewVersion != m.state.NewVersion || !candidate.LastChecked.Equal(m.state.LastChecked) {
+		return errors.New("待安装版本已变化，请重新确认")
+	}
 	if m.state.State != "ready" || !m.disk.Ready {
 		return errors.New("没有已校验的更新包")
 	}

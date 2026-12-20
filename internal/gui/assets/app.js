@@ -140,7 +140,12 @@ function closeModal(id) {
   const m = $(id);
   if (m.hidden || m.classList.contains('leaving')) return;
   if (changing && ['feishuModal','memberModal','confirmModal'].includes(id)) { showToast('操作进行中，请稍候'); return; }
-  if (id === 'feishuModal') $('fmSecret').value = '';
+  if (id === 'feishuModal') {
+    $('fmSecret').value = '';
+    $('fmSecret').type = 'password';
+    text('fmReveal','显示密钥');
+    credentialHint('');
+  }
   if (id === 'confirmModal') invalidateConfirmation();
   m.hidden = true;
   const previous = dialogFocus.get(id);
@@ -168,6 +173,8 @@ function handleDialogKey(e) {
 // 切换五页导航及子菜单。
 function setView(v) {
   state.view = v;
+  try { localStorage.setItem('kp.view',v); } catch { /* 禁用存储时仅保留当前窗口状态。 */ }
+  all('.nav-sub .cur').forEach(b => b.classList.remove('cur'));
   Object.keys(VIEW_META).forEach(k => document.getElementById(`view-${k}`).hidden = (k !== v));
   document.querySelectorAll('.side-item[data-view], #segNav button[data-view]').forEach(b => {
     const active = b.dataset.view === v;
@@ -191,7 +198,7 @@ function setSubOpen(key, open) {
 function syncTopicNavigation() {
   all('#activitySubNav button').forEach(b => {
     const active = b.dataset.subFilter === state.filter;
-    b.classList.toggle('cur',active); b.setAttribute('aria-pressed',String(active));
+    b.classList.toggle('cur',active && state.view === 'activity'); b.setAttribute('aria-pressed',String(active));
     if (active && state.view === 'activity') text('crumbTitle',b.querySelector('span').textContent);
   });
 }
@@ -200,7 +207,7 @@ function selectSettingsTab(tab) {
   $('settingsSection').value = tab;
   all('#settingsSubNav button').forEach(b => {
     const active = b.dataset.setTab === tab;
-    b.classList.toggle('cur',active); b.setAttribute('aria-pressed',String(active));
+    b.classList.toggle('cur',active && state.view === 'settings'); b.setAttribute('aria-pressed',String(active));
     if (active && state.view === 'settings') text('crumbTitle',b.textContent);
   });
   all('.set-panel').forEach(p => p.hidden = p.dataset.panel !== tab);

@@ -20,10 +20,15 @@ func (c Config) validate() error {
 		return fmt.Errorf("无效的 T3 端口: %d", c.Runner.T3Port)
 	case c.Guard.MaxBotTurns < 1 || c.Guard.TimeoutSeconds < 1:
 		return fmt.Errorf("护栏轮次和超时必须大于零")
-	case c.UI.Theme != "light" && c.UI.Theme != "dark":
+	case c.UI.Theme != "light" && c.UI.Theme != "dark" && c.UI.Theme != "system":
 		return fmt.Errorf("无效的主题: %q", c.UI.Theme)
 	case c.UI.Navigation != "side" && c.UI.Navigation != "top":
 		return fmt.Errorf("无效的导航布局: %q", c.UI.Navigation)
+	}
+	if c.Processing.Enabled {
+		if err := c.Processing.Validate(); err != nil {
+			return err
+		}
 	}
 	groups := make(map[string]bool)
 	for _, group := range c.Feishu.AllowedGroups {

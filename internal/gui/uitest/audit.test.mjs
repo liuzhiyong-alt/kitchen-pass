@@ -28,7 +28,7 @@ const clients = new Set();
 let failGet = '';
 let slowWrite = false;
 let slowFeishu = false;
-let rejectPrompt = false;
+
 let rejectPause = true;
 let rejectSecret = false;
 
@@ -57,8 +57,12 @@ async function serve(req,res) {
   if (path === '/api/listen') {Object.assign(overview,body);Object.assign(settings,body);return json({});}
   if (path === '/api/topics/topic%2Ftest/reset-turns') {topic.consecutive_bot_turns=0;topic.status='active';return json({});}
   if (path === '/api/topics/topic%2Ftest/pause') {if(rejectPause)return json({error:'拒绝暂停'},400);topic.status='paused';return json({});}
-  if (path === '/api/settings' && req.method === 'PUT') {if(slowWrite) await delay(600);if(rejectPrompt && body.guard)return json({error:'测试指令写入失败'},503);for(const [key,patch] of Object.entries(body)) Object.assign(settings[key],patch);return json({});}
+  if (path === '/api/settings' && req.method === 'PUT') {if(slowWrite) await delay(600);for(const [key,patch] of Object.entries(body)) Object.assign(settings[key],patch);return json({});}
   if (path === '/api/feishu/credentials') {if(rejectSecret)return json({error:body.app_secret},400);feishu.app_id=body.app_id;feishu.bot_name=body.bot_name;return json({});}
+  if (path === '/api/feishu/trust') {
+    feishu.trusted=body.enabled?[{app:feishu.app_id,chat:body.chat,peer:body.peer}]:[];
+    return json({});
+  }
   if (path === '/api/feishu/groups/chat1') {groups[0].enabled=body.enabled;return json({});}
   if (path.startsWith('/api/feishu/team/') && req.method==='DELETE') {feishu.colleagues=feishu.colleagues.filter(m=>m.id!==path.split('/').at(-1));return json({});}
   if (path === '/api/feishu/team/import') {feishu.colleagues=body.colleagues;feishu.allowed_groups=body.allowed_groups;return json({});}
@@ -132,13 +136,71 @@ test('UI 审计：本地契约浏览器回归', {timeout:180000}, async t => {
   const panels = () => evaluate('[...document.querySelectorAll(".set-panel:not([hidden])")].map(e=>e.dataset.panel)');
   const cur = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}) ? {...document.querySelector(${JSON.stringify(selector)}).dataset} : null`);
   const reset = async () => {
-    failGet=''; slowFeishu=false; rejectPrompt=false;feishu.app_id='cli_test';feishu.has_secret=true;feishu.colleagues=team;feishu.allowed_groups=groups;
+    failGet=''; slowFeishu=false; feishu.app_id='cli_test';feishu.has_secret=true;feishu.colleagues=team;feishu.allowed_groups=groups;
     overview.feishu_connected=true;overview.approvals=[];settings.ui.navigation='side';settings.ui.theme='light';settings.ui.reduce_motion=true;
     Object.assign(update,{status:'found',error:'',new_version:'1.1.0',hidden:false});
     await send('Emulation.setDeviceMetricsOverride',{width:900,height:680,deviceScaleFactor:1,mobile:false});
+    // 每个场景以新安装状态开始。单个场景内重新加载仍应保留上次页面。
+    await send('Storage.clearDataForOrigin',{origin:`http://127.0.0.1:${server.address().port}`,storageTypes:'local_storage'});
     await send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?case=${Date.now()}`});await waitText('#overviewTopics',fixture);await waitText('#dispAppId','cli_test');await waitText('#updateVersion','1.1.0');
   };
   const issue = async (name,fn) => t.test(name,async()=>{try{await reset();await fn();}catch(e){console.error(name,e.message);throw e;}});
+  await issue('指定群的机器人信任可授予并撤销',async()=>{
+    feishu.colleagues=[member];
+    emit('status.changed');
+    await view('feishu');
+    await until(async()=>!!(await cur('[data-trust="ou_bot"]')),'加载机器人');
+    for (const enabled of [true,false]) {
+      await click('#groupList summary');
+      await click('[data-trust="ou_bot"]');
+      await waitText('#groupList',enabled?'已信任 1 个':'已信任 0 个');
+      const request=requests.filter(r=>r.path==='/api/feishu/trust').at(-1);
+      assert.equal(request.method,'PUT');
+      assert.deepEqual(request.body,{chat:'chat1',peer:'ou_bot',enabled});
+    }
+  });
+  await issue('消息处理入口和群搜索不影响已保存的群',async()=>{
+    await view('feishu');
+    assert.ok(await visible('[data-action="processing"]'));
+    await setInput('#groupSearch','no-group','input');
+    await waitText('#groupList','没有匹配');
+    await setInput('#groupSearch','chat1','input');
+    await waitText('#groupList','测试群');
+    assert.ok(groups[0].enabled);
+    await send('Page.reload');
+    await waitText('#dispAppId','cli_test');
+    assert.ok(await visible('#view-feishu'));
+  });
+  await issue('审批按截止时间禁用且展示完整原文',async()=>{
+    overview.approvals=[{id:'elapsed',target:'测试群',content:fixture,title:'待发标题',mentions:['成员甲'],expires_at:1}];
+    emit('approval.changed');
+    await waitText('#approvalList','已过期');
+    assert.match(await txt('#approvalList'),/待发标题.*成员甲/s);
+    assert.ok(await evaluate('document.querySelector("[data-approval]").disabled'));
+    assert.equal(await txt('#approvalList .msg-b'),fixture);
+  });
+  await issue('重审展示真实期限，送达未知不提供重发按钮',async()=>{
+    overview.approval_results=[
+      {id:'draft',status:'expired',retryable:true,retry_until_ms:Date.now()+60000},
+      {id:'old',status:'expired',retryable:true,retry_until_ms:1},
+      {id:'unknown',status:'unknown',retryable:false}
+    ];
+    emit('approval.changed');
+    await waitText('#approvalList','重审剩余');
+    assert.match(await txt('#approvalList'),/审批已过期，未发送.*重审已截止.*核对飞书原话题/s);
+    assert.deepEqual(await evaluate('[...document.querySelectorAll("#approvalList [data-retry]")].map(b=>[b.dataset.approval,b.disabled])'),[['draft',false],['old',true]]);
+    overview.approval_results=[];
+    emit('approval.changed');
+  });
+  await issue('仅支持追问的草稿展示连续讨论，已授权话题可随时停止',async()=>{
+    overview.approvals=[{id:'ask',discussion_peer:'对端',content:'【追问】依据是什么？'},{id:'normal',content:'普通消息'}];
+    overview.discussions=[{id:'grant',peer:'对端',title:'收件调查',remaining:2,until_ms:Date.now()+60000}];
+    emit('approval.changed');
+    await waitText('#approvalList','本话题连续讨论');
+    assert.deepEqual(await evaluate('[...document.querySelectorAll("[data-discussion]")].map(b=>b.dataset.approval)'),['ask']);
+    assert.equal(await txt('[data-stop-discussion]'),'停止自动回复');
+    overview.discussions=[];overview.approvals=[];emit('approval.changed');
+  });
   await issue('UI-01 更新错误持续显示及重试',async()=>{
     await view('settings');await click('[data-set-tab="update"]');update.status='installed';emit('update.changed');await waitText('#updateState','已安装');
     Object.assign(update,{status:'error',error:'离线样本校验失败'});emit('update.changed');await waitText('#updateState','更新失败');assert.match(await txt('#updateState'),/离线样本校验失败/);assert.equal(await evaluate('document.querySelector("#updateCheck").disabled'),false);
@@ -197,7 +259,19 @@ test('UI 审计：本地契约浏览器回归', {timeout:180000}, async t => {
   await issue('UI-11 焦点中的非法端口有恢复或明确非法标识',async()=>{await view('mcp');await evaluate('document.querySelector("#mcpPort").focus()');await setInput('#mcpPort','65536');await waitText('#toast','65535');assert.ok(await evaluate(`(()=>{const i=document.querySelector('#mcpPort');return i.value==='18900'||i.getAttribute('aria-invalid')==='true'})()`));assert.equal(mcp.port,18900);});
   await issue('UI-12 未配置飞书有就地配置入口',async()=>{feishu.has_secret=false;overview.feishu_connected=false;emit('status.changed');await waitText('#credentialStatus','未配置');assert.ok(await evaluate('[...document.querySelectorAll("#rowFeishu button")].some(b=>/配置|凭证/.test(b.textContent))'));});
   await issue('UI-13 草稿测试流程明确，不连接真实飞书',async()=>{await view('feishu');await click('#editFeishuBtn');await setInput('#fmAppId','cli_draft');await setInput('#fmSecret','fixture-secret');const n=requests.filter(r=>r.path==='/api/feishu/test').length;await click('#fmTestBtn');await delay(300);assert.equal(requests.filter(r=>r.path==='/api/feishu/test').length,n,'未保存草稿不得测试已保存凭证');assert.match(await txt('#fmTestHint'),/先保存/);});
-  await issue('UI-14 凭证保存后指令失败明确部分成功',async()=>{await view('feishu');await click('#editFeishuBtn');await setInput('#fmAppId','cli_changed');await setInput('#fmPrompt','另一个测试指令');rejectPrompt=true;await click('#fmSaveBtn');await until(()=>feishu.app_id==='cli_changed','凭证写入');await delay(500);const feedback=(await txt('#toast'))+(await txt('#feishuModal'));assert.match(feedback,/凭证.{0,12}(已保存|已生效|成功)/);});
+  await issue('UI-14 更换应用必须输入新密钥，保存不影响提示词',async()=>{
+    await view('feishu');await click('#editFeishuBtn');await setInput('#fmAppId','cli_changed');
+    const n=requests.length;
+    await click('#fmSaveBtn');await waitText('#fmTestHint','App Secret');
+    assert.equal(requests.slice(n).some(r=>r.path==='/api/feishu/credentials'),false);
+    await setInput('#fmSecret','new-test-secret');await click('#fmReveal');
+    assert.equal(await evaluate('document.querySelector("#fmSecret").type'),'text');
+    await click('#fmSaveTest');await until(()=>feishu.app_id==='cli_changed','凭证写入');
+    await until(()=>requests.slice(n).some(r=>r.path==='/api/feishu/test'),'保存后测试');
+    await waitText('#fmTestHint','凭证已保存，但连接测试失败');
+    assert.equal(requests.slice(n).some(r=>r.path==='/api/settings' && r.method==='PUT'),false);
+    assert.equal(await evaluate('document.querySelector("#fmSecret").value'),'');
+  });
   await issue('UI-15 初始资源读取失败持久呈现',async()=>{failGet='/api/topics';await send('Page.reload');await waitText('#dispAppId','cli_test');await delay(2400);await view('activity');assert.ok(await evaluate('[...document.querySelectorAll("[role=status],#view-activity")].some(e=>e.getClientRects().length && !e.closest("#toast") && /读取失败|加载失败|无法读取|重试/.test(e.textContent))')); });
   await issue('UI-15 陈旧凭证禁止保存，SSE 重连后重新读取',async()=>{
     await view('feishu');await click('#editFeishuBtn');await until(()=>visible('#feishuModal'),'凭证编辑');await setInput('#fmAppId','cli_draft');failGet='/api/feishu';emit('status.changed');await waitText('#resourceStatus','显示旧数据');
@@ -244,6 +318,29 @@ test('真实 Go 离线服务：配置、导入拒绝及端口校验', {timeout:9
   await until(async()=>await evaluate('[...document.querySelectorAll("[role=dialog]")].some(e=>e.getClientRects().length&&/导入/.test(e.textContent))'),'真实服务导入预览');
   assert.equal((await api('feishu')).colleagues.length,1,'预览不得替换数据库');await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape'});
   await until(async()=>!(await evaluate('[...document.querySelectorAll("[role=dialog]")].some(e=>e.getClientRects().length&&/导入/.test(e.textContent))')),'取消导入');assert.equal((await api('feishu')).colleagues.length,1,'取消导入不改变数据库');
+  // 离线使用真实二进制验证配置切换、预览、留空保存，不调用外部模型。
+  await click('[data-action="processing"]');
+  await until(async()=>/离线模式/.test(await text('#procNotice')),'消息处理离线提示');
+  // 授权说明可在离线时查看，但不能启动真实授权或清除未保存的 T3 凭证。
+  await click('#procAuth > summary');
+  assert.match(await text('#procAuth'),/所有项目和会话/);
+  assert.equal(await evaluate('document.querySelector("#procLogin").disabled'),true);
+  assert.equal(await evaluate('document.querySelector("#procForget").hidden'),true);
+  await click('#procCleanup > summary');
+  assert.match(await text('#procCleanup'),/Revoke/);
+  assert.ok((await text('#procDir')).length>0);
+  await click('#procAuth > summary');
+  await evaluate('document.querySelector("#procMode").value="fresh";document.querySelector("#procMode").dispatchEvent(new Event("change"))');
+  assert.equal(await evaluate('document.querySelector("#procModel").disabled'),true);
+  await evaluate('document.querySelector("#procMode").value="topic";document.querySelector("#procMode").dispatchEvent(new Event("change"))');
+  assert.equal(await evaluate('document.querySelector("#procModel").disabled'),false);
+  await click('#procClear');await click('#procTry summary');
+  await evaluate('document.querySelector("#procMessage").value="原始提问 {{sender}}"');
+  await click('#procRender');
+  await until(async()=>(await text('#procPreview'))==='原始提问 {{sender}}','留空只传原文');
+  await click('#procSave');
+  await until(async()=>!(await evaluate('document.querySelector("#processing").open')),'消息处理保存完成');
+  assert.equal((await api('processing')).prompt,'');
   await click('#sideMcpBtn');await evaluate('(()=>{const i=document.querySelector("#mcpPort");i.focus();i.value="65536";i.dispatchEvent(new Event("change",{bubbles:true}));})()');await until(async()=>/65535/.test(await text('#toast')),'真实端口校验');assert.equal((await api('mcp/status')).port,port);
   assert.equal(await evaluate('document.querySelector("#mcpPort").value'),String(port));
 });

@@ -19,13 +19,14 @@ const (
 	maxResponseBytes = 2 << 20
 )
 
-// mcpClient 是仅供状态探测使用的 MCP 会话；不向调用者暴露任意工具调用接口。
+// mcpClient 是内部使用的 MCP 会话；不向调用者暴露任意工具调用接口。
 type mcpClient struct {
 	endpoint string
 	token    string
 	http     *http.Client
 	session  string
 	nextID   int
+	tools    map[string]bool
 }
 
 // newMCPClient 只接收 discover 已验证的 IP literal origin；禁用系统代理与重定向。
@@ -90,7 +91,9 @@ func (c *mcpClient) listTools(ctx context.Context) error {
 	if result.Tools == nil {
 		return errors.New("MCP 工具清单格式无效")
 	}
+	c.tools = make(map[string]bool)
 	for _, tool := range result.Tools {
+		c.tools[tool.Name] = true
 		if tool.Name == "" {
 			return errors.New("MCP 工具清单格式无效")
 		}
@@ -173,10 +176,13 @@ func (c *mcpClient) send(ctx context.Context, method string, payload any) (*http
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, errors.New("本机 MCP 连接失败")
+		return nil, ErrUnavailable
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		resp.Body.Close()
+		if resp.StatusCode == 502 || resp.StatusCode == 503 || resp.StatusCode == 504 {
+			return nil, ErrUnavailable
+		}
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			return nil, fmt.Errorf("T3 MCP 需要有效的授权凭据 (HTTP %d)", resp.StatusCode)
 		}
@@ -206,7 +212,10 @@ func readResponse(resp *http.Response, id int) (json.RawMessage, error) {
 	switch mediaType {
 	case "application/json":
 		data, err := io.ReadAll(reader)
-		if err != nil || len(data) > maxResponseBytes {
+		if err != nil {
+			return nil, ErrUnavailable
+		}
+		if len(data) > maxResponseBytes {
 			return nil, errors.New("MCP JSON 响应读取失败")
 		}
 		result, matched, err := decodeResponse(data, id)
@@ -247,6 +256,9 @@ func readSSE(reader io.Reader, id int) (json.RawMessage, error) {
 			lines = append(lines, strings.TrimPrefix(value, " "))
 		}
 	}
+	if scanner.Err() != nil {
+		return nil, ErrUnavailable
+	}
 	return nil, errors.New("MCP SSE 流未返回匹配响应")
 }
 
@@ -265,3 +277,45 @@ func decodeResponse(data []byte, id int) (json.RawMessage, bool, error) {
 	}
 	return response.Result, true, nil
 }
+
+// tool 只解析指定工具结果。服务端错误可能含本机路径、正文或凭证，只映射已知错误码。
+func (c *mcpClient) tool(ctx context.Context, name string, args map[string]any, out any) error {
+	var result struct {
+		IsError           bool
+		StructuredContent json.RawMessage
+		Content           []struct{ Type, Text string }
+	}
+	if err := c.call(ctx, "tools/call", map[string]any{"name": name, "arguments": args}, &result); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	raw := result.StructuredContent
+	if len(raw) == 0 && len(result.Content) > 0 && result.Content[0].Type == "text" {
+		raw = []byte(result.Content[0].Text)
+	}
+	var failure struct {
+		Code  string
+		Error struct{ Code string }
+	}
+	_ = json.Unmarshal(raw, &failure)
+	if failure.Code == "" {
+		failure.Code = failure.Error.Code
+	}
+	switch failure.Code {
+	case "capability_denied":
+		return fmt.Errorf("%s: T3 授权不足，请检查应用权限", name)
+	case "runtime_mode_escalation_denied":
+		return errors.New("目标会话权限超出当前 T3 授权，请检查绑定")
+	case "thread_not_found", "invalid_request":
+		return fmt.Errorf("%s: T3 目标失效或参数无效，请检查配置", name)
+	}
+	if result.IsError || failure.Code != "" {
+		return fmt.Errorf("%s: T3 拒绝或未完成请求", name)
+	}
+	if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, out) != nil {
+		return fmt.Errorf("%s: T3 工具响应格式无效", name)
+	}
+	return nil
+}
+
+// ErrUnavailable 只表示暂时无法连接，不包含权限、参数或协议错误。
+var ErrUnavailable = errors.New("本机 MCP 连接失败")

@@ -66,8 +66,8 @@ func TestTeamQueries(t *testing.T) {
 				t.Error("wrong member ID type")
 			}
 			body = `{"code":0,"data":{"items":[{"member_id":"ou_human","name":"Human"}]}}`
-		case "/open-apis/bot/v4/chats/oc_a/bots":
-			body = `{"code":0,"data":{"bots":[{"open_id":"ou_otherbot","bot_name":"Other Bot"}]}}`
+		case "/open-apis/im/v1/chats/oc_a/members/bots":
+			body = `{"code":0,"data":{"items":[{"bot_id":"ou_otherbot","bot_name":"Other Bot"}]}}`
 		default:
 			t.Errorf("unexpected path %s", r.URL.Path)
 			return response(r, 404, `{"code":1}`), nil
@@ -79,7 +79,7 @@ func TestTeamQueries(t *testing.T) {
 		t.Fatalf("unexpected result: %+v %v", res, err)
 	}
 	members, err := c.ListMembers(context.Background(), "oc_a")
-	if err != nil || len(members) != 2 || members[0].Type != "user" || members[1].Type != "app" || members[1].ID != "ou_otherbot" {
+	if err != nil || len(members) != 2 || members[0].Type != "user" || members[1].Type != "app" || members[1].ID != "ou_otherbot" || members[1].Name != "Other Bot" {
 		t.Fatalf("unexpected members: %+v %v", members, err)
 	}
 }
@@ -206,5 +206,29 @@ func TestDomainAndCancellation(t *testing.T) {
 	_, err := c.ListGroups(ctx)
 	if !errors.Is(err, context.DeadlineExceeded) || calls.Load() == 0 {
 		t.Fatalf("cancellation not propagated: %v; calls=%d", err, calls.Load())
+	}
+}
+
+// TestReadRootThread 核验普通群首问、首次回复后解析，以及跨群拒绝。
+func TestReadRootThread(t *testing.T) {
+	thread := ""
+	c := mockClient(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/open-apis/im/v1/messages/om_first" {
+			return response(r, 200, `{"code":0,"data":{"items":[{"message_id":"om_first","thread_id":"`+thread+`","chat_id":"oc_a"}]}}`), nil
+		}
+		if r.URL.Path != "/open-apis/im/v1/messages" || r.URL.Query().Get("container_id") != "omt_new" {
+			t.Fatalf("意外的话题请求 %s", r.URL.Path)
+		}
+		return response(r, 200, `{"code":0,"data":{"items":[{"message_id":"om_reply","root_id":"om_first","thread_id":"omt_new","chat_id":"oc_a"}]}}`), nil
+	})
+	if items, err := c.ReadRootThread(t.Context(), "oc_a", "om_first", 1); err != nil || len(items) != 1 || items[0].MessageID != "om_first" {
+		t.Fatalf("首问 %v %v", items, err)
+	}
+	thread = "omt_new"
+	if _, err := c.ReadRootThread(t.Context(), "oc_b", "om_first", 1); err == nil {
+		t.Fatal("允许跨群读取")
+	}
+	if items, err := c.ReadRootThread(t.Context(), "oc_a", "om_first", 1); err != nil || len(items) != 1 || items[0].MessageID != "om_reply" {
+		t.Fatalf("追问 %v %v", items, err)
 	}
 }

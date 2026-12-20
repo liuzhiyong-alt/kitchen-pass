@@ -119,7 +119,13 @@ test('五页真实浏览器交互、SSE、失败反馈及凭证脱敏', {timeout
   assert.equal(await evaluate('document.querySelector(".msg-b b")'),null);
   await click('[data-act-pause]'); await waitText('#toast','拒绝暂停'); assert.equal(topic.status,'escalated');
   rejectPause=false; await click('[data-act-pause]');await waitText('#activityListWrap','已暂停');
-  await click('[data-act-reset]');await waitText('#activityListWrap','查证中');
+  // 重置只修改轮次。只有执行器报告的在途任务才显示处理中。
+  await click('[data-act-reset]');await waitText('#activityListWrap','等待回复');
+  assert.doesNotMatch(await txt('#activityListWrap'),/处理中|查证中/);
+  assert.equal(topic.consecutive_bot_turns,0);
+  topic.status='running';emit('topic.updated');await waitText('#activityListWrap','处理中');
+  topic.status='t3_waiting';emit('topic.updated');await waitText('#activityListWrap','待 T3 确认');
+  topic.status='active';emit('topic.updated');await waitText('#activityListWrap','等待回复');
   topic.topic_title='SSE 新标题';emit('topic.updated');await waitText('#activityListWrap','SSE 新标题');
   await screenshot('02-topics');
   await click('#topicViewSeg [data-tmode="table"]');await waitText('#activityTableWrap','SSE 新标题');

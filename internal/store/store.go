@@ -68,6 +68,31 @@ func migrate(db *sql.DB) error {
 	if _, err := tx.Exec(schema); err != nil {
 		return err
 	}
+	// 保留旧话题，缺少绑定来源的旧会话不能自动改投。
+	for _, col := range []string{"t3_binding", "t3_run_id", "t3_pending"} {
+		var n int
+		if err := tx.QueryRow("SELECT count(*) FROM pragma_table_info('thread_mappings') WHERE name=?", col).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			if _, err := tx.Exec("ALTER TABLE thread_mappings ADD COLUMN " + col + " TEXT NOT NULL DEFAULT ''"); err != nil {
+				return err
+			}
+		}
+	}
+	// 旧记录已处理完毕，不能把升级前的去重历史当成待执行任务。
+	var pending int
+	if err := tx.QueryRow("SELECT count(*) FROM pragma_table_info('processed_messages') WHERE name='pending'").Scan(&pending); err != nil {
+		return err
+	}
+	if pending == 0 {
+		if _, err := tx.Exec("ALTER TABLE processed_messages ADD COLUMN pending TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec("CREATE INDEX IF NOT EXISTS idx_pending_inbox ON processed_messages(processed_at) WHERE pending<>''"); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

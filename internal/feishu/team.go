@@ -94,26 +94,23 @@ func (c *Client) ListMembers(ctx context.Context, chatID string) ([]Member, erro
 	if err != nil {
 		return nil, err
 	}
-	bots, err := collectPages(ctx, url.Values{"page_size": {"100"}}, 0, func(ctx context.Context, q url.Values) (page[Member], error) {
-		type bot struct {
-			ID   string `json:"open_id"`
-			Name string `json:"bot_name"`
-		}
-		var r struct {
-			Data struct {
-				page[bot]
-				Bots []bot `json:"bots"`
-			} `json:"data"`
-		}
-		err := c.call(ctx, "list chat bots", http.MethodGet, "/open-apis/bot/v4/chats/"+chatID+"/bots", q, nil, &r)
-		p := page[Member]{HasMore: r.Data.HasMore, PageToken: r.Data.PageToken}
-		for _, b := range append(r.Data.Items, r.Data.Bots...) {
-			p.Items = append(p.Items, Member{ID: b.ID, Name: b.Name, Type: "app"})
-		}
-		return p, err
-	})
-	if err != nil {
+	// 群机器人接口一次返回完整列表，bot_id 即机器人的 open_id。
+	var bots struct {
+		Data struct {
+			Items []struct {
+				ID   string `json:"bot_id"`
+				Name string `json:"bot_name"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	if err := c.call(ctx, "list chat bots", http.MethodGet, "/open-apis/im/v1/chats/"+chatID+"/members/bots", nil, nil, &bots); err != nil {
 		return nil, err
 	}
-	return append(users, bots...), nil
+	for _, b := range bots.Data.Items {
+		if !validID(b.ID) {
+			return nil, errors.New("feishu: invalid bot ID")
+		}
+		users = append(users, Member{ID: b.ID, Name: b.Name, Type: "app"})
+	}
+	return users, nil
 }

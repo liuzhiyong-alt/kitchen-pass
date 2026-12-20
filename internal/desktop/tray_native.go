@@ -14,7 +14,7 @@ func (h *nativeHost) bindTray(mcpAddress func() string) {
 	menu := h.app.NewMenu()
 	menu.Add("打开主界面").OnClick(func(*application.Context) { h.show() })
 	h.summary = menu.Add(h.last.Summary).SetEnabled(false)
-	h.pause = menu.Add(h.last.pauseLabel()).SetEnabled(h.hooks.PauseOrResume != nil).OnClick(func(*application.Context) { h.hooks.PauseOrResume() })
+	h.pause = menu.Add(h.last.pauseLabel()).SetEnabled(!h.last.MCPOnly && h.hooks.PauseOrResume != nil).OnClick(func(*application.Context) { h.hooks.PauseOrResume() })
 	menu.Add("复制 MCP 地址").OnClick(func(*application.Context) {
 		if addr := mcpAddress(); addr != "" {
 			h.app.Clipboard.SetText(addr)
@@ -52,11 +52,11 @@ func (h *nativeHost) updateTray(next Status) {
 	if !h.running.Load() || h.last == next {
 		return
 	}
-	if next.Listening != h.last.Listening || next.Connected != h.last.Connected {
+	if next.MCPOnly != h.last.MCPOnly || next.Listening != h.last.Listening || next.Connected != h.last.Connected {
 		h.tray.SetIcon(trayIcon(next))
 	}
 	h.summary.SetLabel(next.Summary)
-	h.pause.SetLabel(next.pauseLabel())
+	h.pause.SetLabel(next.pauseLabel()).SetEnabled(!next.MCPOnly && h.hooks.PauseOrResume != nil)
 	h.version.SetLabel(versionLabel(next.Version))
 	h.tray.SetTooltip(next.Tooltip)
 	h.last = next

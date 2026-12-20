@@ -1,0 +1,33 @@
+/* 沿用 A 主题的控件与中性色，窄窗仅滚动设置正文。 */
+#processing {width:min(600px,95vw);max-height:94vh;overflow:hidden;padding:0;border:1px solid var(--line);border-radius:15px;background:var(--bg);color:var(--fg);box-shadow:0 18px 60px #0003;margin:auto}
+#processing[open]{display:flex;flex-direction:column}
+#processing::backdrop{background:#10101038;backdrop-filter:blur(3px)}
+#processing header,#processing footer,.proc-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#processing header,#processing footer{padding:12px 18px;background:var(--card)}
+#processing header{border-bottom:1px solid var(--line)}
+#processing footer{border-top:1px solid var(--line)}
+#processing header strong{font-size:16px}
+#processing .push{margin-left:auto}
+#processing .proc-body{padding:13px 16px;overflow:auto;overscroll-behavior:contain}
+#processing .proc-card{background:var(--card);padding:12px 14px;border:1px solid var(--line);border-radius:12px}
+#processing .proc-card+.proc-card{margin-top:10px}
+#processing .proc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;margin:9px 0}
+#processing .inp{border-color:var(--edge);margin-top:4px;display:block}
+#processing .inp:disabled{opacity:1;color:var(--muted);background:var(--pill);border-color:var(--line)}
+#processing small,#procNotice,#procPreview{font-size:11.5px;color:var(--muted);line-height:1.55;overflow-wrap:anywhere}
+#procNotice{flex:1;min-width:100px}
+#procPreview{white-space:pre-wrap;user-select:text}
+#processing textarea.inp{min-height:60px;margin:7px 0}
+#processing .text-btn{font-size:12px}
+#processing .proc-vars{gap:5px}
+#processing .proc-vars button{background:var(--pill);border-radius:5px;padding:3px 6px;font-size:11.5px;color:var(--fg)}
+#processing .proc-vars button:hover{background:var(--sel)}
+#processing [hidden]{display:none!important}
+#processing summary{cursor:pointer}
+#processing .proc-row label{display:flex;align-items:center;gap:6px}
+#processing input[type=checkbox]{accent-color:var(--accent)}
+@media(max-width:520px){#processing .proc-grid{grid-template-columns:1fr}#procNotice{flex-basis:100%}}
+/* 授权说明与清理操作按需展开，保留窄窗口的滚动空间。 */
+#procAuth p,#procCleanup{font-size:12px;line-height:1.6;color:var(--muted);margin:9px 0}
+#procCleanup{border-top:1px solid var(--line);padding-top:9px;margin-bottom:0}
+#procDir{display:block;overflow-wrap:anywhere;user-select:text;margin-bottom:9px}

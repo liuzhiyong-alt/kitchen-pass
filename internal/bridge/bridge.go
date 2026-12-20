@@ -28,6 +28,10 @@ type Bridge struct {
 
 // queuedEvent 保存已验证的事件及暂停时标记的不可执行状态。
 type queuedEvent struct {
+	resume     *store.ThreadMapping
+	deadline   int64
+	appID      string
+	binding    config.Processing
 	event      Event
 	skip       bool
 	recordOnly bool
@@ -35,6 +39,7 @@ type queuedEvent struct {
 
 // topicWorker 仅在含有待执行或正在执行的事件时存在。
 type topicWorker struct {
+	running  bool
 	queue    []queuedEvent
 	cancel   context.CancelFunc
 	revision uint64 // 本地暂停或重置的版本，避免旧执行结果覆盖人工控制。
@@ -58,7 +63,18 @@ func (b *Bridge) Handle(ctx context.Context, event Event) (Disposition, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	result := filter(b.cfg.Snapshot(), event)
+	cfg := b.cfg.Snapshot()
+	result := filter(cfg, event)
+	// 普通群首问只有根消息 ID，首次回复后才收到话题 ID。沿用已有键，保留暂停状态和队列。
+	if (result == Accepted || result == IgnoredMention) && event.RootMessageID != "" && event.ThreadID != event.RootMessageID {
+		root, err := b.store.GetThread(ctx, event.RootMessageID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return "", err
+		}
+		if b.workers[event.RootMessageID] != nil || (err == nil && root.RootMessageID == event.RootMessageID) {
+			event.ThreadID = event.RootMessageID
+		}
+	}
 	recordOnly := result == IgnoredMention && b.isHumanInterjection(ctx, event)
 	if result != Accepted && !recordOnly {
 		b.noise++
@@ -80,8 +96,13 @@ func (b *Bridge) Handle(ctx context.Context, event Event) (Disposition, error) {
 		b.noise++
 		return IgnoredInvalid, nil
 	}
-	paused := topic.Status == store.StatusPaused
-	fresh, err := b.store.MarkProcessed(ctx, store.ProcessedMessage{MessageID: event.MessageID, FeishuThreadID: event.ThreadID, SenderID: event.SenderID, SenderType: event.SenderType})
+	paused := topic.Status == store.StatusPaused || topic.Status == store.StatusDone
+	item := queuedEvent{event: event, binding: cfg.Processing, appID: b.cfg.Secrets().AppID, skip: paused, recordOnly: recordOnly}
+	payload, err := encodeInbox(cfg, item)
+	if err != nil {
+		return "", err
+	}
+	fresh, err := b.store.MarkProcessed(ctx, store.ProcessedMessage{Pending: payload, MessageID: event.MessageID, FeishuThreadID: event.ThreadID, SenderID: event.SenderID, SenderType: event.SenderType})
 	if err != nil {
 		return "", err
 	}
@@ -91,6 +112,14 @@ func (b *Bridge) Handle(ctx context.Context, event Event) (Disposition, error) {
 	}
 	// 复制可变的输入，避免接入层复用事件缓冲区影响后台执行。
 	event.Mentions = slices.Clone(event.Mentions)
+	item.event = event
+	b.enqueue(item)
+	return Accepted, nil
+}
+
+// enqueue 在引擎锁内复用每话题队列，恢复的旧轮早于新入站消息。
+func (b *Bridge) enqueue(item queuedEvent) {
+	event := item.event
 	worker := b.workers[event.ThreadID]
 	if worker == nil {
 		if len(b.workers) == 0 {
@@ -100,8 +129,7 @@ func (b *Bridge) Handle(ctx context.Context, event Event) (Disposition, error) {
 		b.workers[event.ThreadID] = worker
 		go b.work(event.ThreadID, worker)
 	}
-	worker.queue = append(worker.queue, queuedEvent{event: event, skip: paused, recordOnly: recordOnly})
-	return Accepted, nil
+	worker.queue = append(worker.queue, item)
 }
 
 // isHumanInterjection 允许已知人类在已有白名单话题中插话重置轮次，但不触发 Agent。
@@ -202,12 +230,22 @@ func (b *Bridge) Close(ctx context.Context) error {
 
 // SetPaused 持久化话题暂停开关；暂停时取消执行并禁止已排队的消息启动新执行。
 func (b *Bridge) SetPaused(ctx context.Context, id string, paused bool) error {
+	return b.control(ctx, id, paused, b.store.SetPaused)
+}
+
+// SetDone 人工收敛时取消当前和排队中的任务，直到明确重开。
+func (b *Bridge) SetDone(ctx context.Context, id string, done bool) error {
+	return b.control(ctx, id, done, b.store.SetDone)
+}
+
+// control 在同一锁下同步持久化状态和在途任务。
+func (b *Bridge) control(ctx context.Context, id string, paused bool, set func(context.Context, string, bool) error) error {
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()
 		return ErrClosed
 	}
-	err := b.store.SetPaused(ctx, id, paused)
+	err := set(ctx, id, paused)
 	if err == nil {
 		if worker := b.workers[id]; worker != nil {
 			worker.revision++
@@ -256,6 +294,12 @@ func (b *Bridge) cancelTopicLocked(id string) bool {
 	if worker == nil {
 		return false
 	}
+	if !b.closed {
+		// 显式取消不能在下次启动时重新执行。正常退出则保留未开始的队列。
+		if err := b.store.SkipInbox(context.Background(), id); err != nil {
+			return false
+		}
+	}
 	for i := range worker.queue {
 		worker.queue[i].skip = true
 	}
@@ -275,4 +319,17 @@ func (b *Bridge) emit(id string, err error) {
 		update.Error = fmt.Sprint(err)
 	}
 	b.opts.OnUpdate(update)
+}
+
+// Running 返回正在处理的真实话题，排队和仅入库的消息不会被算成运行中。
+func (b *Bridge) Running() map[string]bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	ids := map[string]bool{}
+	for id, w := range b.workers {
+		if w.running {
+			ids[id] = true
+		}
+	}
+	return ids
 }

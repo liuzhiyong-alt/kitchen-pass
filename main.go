@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/app"
@@ -136,14 +138,20 @@ func run(ctx context.Context, opts startOptions) error {
 	if err != nil {
 		return err
 	}
-	approvals := app.NewApprovals(func() { events.Publish("approval.changed") })
+	notifier := &notices{cfg: cfg, db: db, enabled: !opts.offline && !opts.headless, topicStates: map[string]string{}}
+	var approvals *app.Approvals
+	approvals = app.NewApprovals(func() {
+		events.Publish("approval.changed")
+		if notifier.enabled && notifier.newApprovals(approvals) {
+			notifier.send("Kitchen Pass · 待发送确认", "请在总览核对收件人和内容，再决定是否发送。")
+		}
+	})
 	collaboration := &app.Collaboration{Config: cfg, Store: db, Services: services, Approvals: approvals, Notify: func() { events.Publish("topic.updated") }}
 	messenger := app.BridgeMessenger{Collaboration: collaboration}
-	notifier := &notices{cfg: cfg, db: db, enabled: !opts.offline && !opts.headless, escalated: map[string]bool{}}
 	services.OnConnectionLost = func() {
 		notifier.send("Kitchen Pass · 飞书连接异常", "飞书长连接停止，请打开控制台检查。")
 	}
-	engine := bridge.New(cfg, db, bridge.Options{Messenger: messenger, ApproveReply: messenger.Approve, OnUpdate: func(u bridge.Update) { events.Publish("topic.updated"); notifier.topic(u) }})
+	engine := bridge.New(cfg, db, bridge.Options{Runner: services, HistoryReader: collaboration, OnTerminal: approvals.StopPeer, Messenger: messenger, ApproveReply: messenger.Approve, OnUpdate: func(u bridge.Update) { events.Publish("topic.updated"); notifier.topic(u) }})
 	defer func() {
 		cancel()
 		services.Stop()
@@ -156,20 +164,37 @@ func run(ctx context.Context, opts startOptions) error {
 		for _, m := range event.Mentions {
 			mentions = append(mentions, m.ID)
 		}
-		disposition, err := engine.Handle(ctx, bridge.Event{MessageID: event.MessageID, ThreadID: event.ThreadID, RootMessageID: event.RootMessageID, ChatID: event.ChatID, SenderID: event.SenderID, SenderType: event.SenderType, Content: event.Content, Mentions: mentions, Timestamp: event.Timestamp})
+		content, terminal := incomingText(event, cfg.Snapshot().Feishu.BotOpenID)
+		disposition, err := engine.Handle(ctx, bridge.Event{Terminal: terminal, MessageID: event.MessageID, ThreadID: event.ThreadID, RootMessageID: event.RootMessageID, ChatID: event.ChatID, SenderID: event.SenderID, SenderType: event.SenderType, Content: content, Mentions: mentions, Timestamp: event.Timestamp})
 		if err == nil && disposition == bridge.Accepted && slices.Contains(mentions, cfg.Snapshot().Feishu.BotOpenID) {
-			notifier.send("Kitchen Pass · 新协作消息", "收到已授权团队话题的提及，请查看话题记录。")
+			notifier.sendTopic("Kitchen Pass · 新协作消息", "收到已授权团队话题的提及，请查看话题记录。", cmp.Or(event.ThreadID, event.RootMessageID, event.MessageID))
 		}
 		return err
 	}
 	mcp := mcpserver.New(collaboration, db, func() { events.Publish("mcp.called") })
-	api := &gui.API{Config: cfg, Store: db, Events: events, MCP: mcp}
+	calls := &mcpRequests{next: mcp}
+	api := &gui.API{Config: cfg, Store: db, Events: events, MCP: calls}
 	host := app.NewHTTPHost(api.Handler())
 	defer host.Close()
-	api.Ops = makeOperations(ctx, cancel, opts, services, updates, host, engine)
+	api.Ops = makeOperations(ctx, cancel, opts, services, updates, host, engine, approvals, calls)
 	api.Ops.MCPStatus = mcp.Status
 	api.Ops.PendingApprovals = func() any { return approvals.List() }
+	api.Ops.ApprovalResults = func() any { return approvals.Results() }
+	api.Ops.RetryApproval = func(id string) error { return messenger.Retry(ctx, id) }
+	api.Ops.ConfirmTrust = func(ctx context.Context, notice string) bool {
+		return !opts.offline && !opts.headless && desktop.ConfirmAction(ctx, "信任协作机器人", notice, "允许自动回复")
+	}
 	api.Ops.DecideApproval = approvals.Decide
+	api.Ops.Discussions = func() any { return approvals.Discussions() }
+	api.Ops.StopDiscussion = approvals.StopDiscussion
+	api.Ops.StopTrusted = approvals.StopTrusted
+	api.Ops.ApproveDiscussion = func(ctx context.Context, id string) error {
+		p, ok := approvals.Get(id)
+		if opts.headless || opts.offline || !ok || p.DiscussionPeer == "" || !desktop.ConfirmAction(ctx, "连续讨论", p.DiscussionNotice()+"\n\n"+p.Content, "同意并发送") {
+			return fmt.Errorf("未确认连续讨论")
+		}
+		return approvals.DecideDiscussion(id)
+	}
 	api.Ops.ConfirmApproval = func(ctx context.Context, id string) bool {
 		if opts.headless || opts.offline {
 			return false
@@ -183,6 +208,9 @@ func run(ctx context.Context, opts startOptions) error {
 	}
 	fmt.Println("Kitchen Pass", version, url)
 	if !opts.offline {
+		if err := engine.RestorePending(ctx); err != nil {
+			return err
+		}
 		go services.Recheck(ctx)
 		services.Restart()
 		go updates.Run(ctx)
@@ -195,5 +223,37 @@ func run(ctx context.Context, opts startOptions) error {
 		return nil
 	}
 	go func() { <-ctx.Done(); desktop.Stop() }()
-	return desktop.Run(url, desktopHooks(ctx, cancel, cfg, api, host))
+	hooks := desktopHooks(ctx, cancel, cfg, api, host)
+	hooks.WindowFile = filepath.Join(opts.dir, "window.json")
+	return desktop.Run(url, hooks)
+}
+
+// displayMessage 只替换飞书结构化提及中的占位符，身份校验仍使用原始 OpenID。
+func displayMessage(event feishu.Event) string {
+	mentions := slices.Clone(event.Mentions)
+	// 长键优先，避免把 @_user_10 的开头误替换成第一个人。
+	slices.SortFunc(mentions, func(a, b feishu.Mention) int { return len(b.Key) - len(a.Key) })
+	var pairs []string
+	for _, m := range mentions {
+		if m.Key != "" && m.Name != "" {
+			pairs = append(pairs, m.Key, "@"+m.Name)
+		}
+	}
+	if len(pairs) == 0 {
+		return event.Content
+	}
+	return strings.NewReplacer(pairs...).Replace(event.Content)
+}
+
+// incomingText 只识别来自机器人的结构化提及。反馈只记录，避免总结再次唤醒模型。
+func incomingText(e feishu.Event, self string) (string, bool) {
+	if e.SenderType == "app" && len(e.Mentions) == 1 && e.Mentions[0].ID == self && e.Mentions[0].Key != "" {
+		key := e.Mentions[0].Key
+		raw := strings.TrimSpace(e.Content)
+		text := strings.TrimSpace(strings.TrimPrefix(raw, key))
+		if strings.HasPrefix(raw, key) && (strings.HasPrefix(text, "【反馈】") || strings.HasPrefix(text, "【结论】")) {
+			return text, true
+		}
+	}
+	return displayMessage(e), false
 }

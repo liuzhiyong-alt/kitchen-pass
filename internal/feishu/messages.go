@@ -190,3 +190,29 @@ func messageContent(kind, raw string) string {
 	}
 	return raw
 }
+
+// ReadRootThread 核对普通群根消息归属，再使用飞书实际分配的话题 ID 查询历史。
+func (c *Client) ReadRootThread(ctx context.Context, chatID, root string, limit int) ([]Event, error) {
+	if !validID(root) || !strings.HasPrefix(root, "om_") || chatID == "" || limit < 0 {
+		return nil, errors.New("飞书根消息参数无效")
+	}
+	var r struct {
+		Data page[*larkim.Message] `json:"data"`
+	}
+	if err := c.call(ctx, "read root", http.MethodGet, "/open-apis/im/v1/messages/"+root, nil, nil, &r); err != nil {
+		return nil, err
+	}
+	if len(r.Data.Items) != 1 || r.Data.Items[0] == nil {
+		return nil, errors.New("飞书根消息不可用")
+	}
+	m := r.Data.Items[0]
+	e := historyEvent(m)
+	if e.MessageID != root || e.RootMessageID != root || e.ChatID != chatID || (m.Deleted != nil && *m.Deleted) {
+		return nil, errors.New("飞书根消息已删除或与当前群不匹配")
+	}
+	// 尚无回复时根消息就是全部历史，禁止将 om_ 作为平台话题 ID 传入。
+	if e.ThreadID == "" {
+		return []Event{e}, nil
+	}
+	return c.ReadThread(ctx, e.ThreadID, limit)
+}

@@ -2,7 +2,6 @@ package runner
 
 import (
 	"context"
-	"errors"
 	"time"
 )
 
@@ -15,8 +14,7 @@ type T3Options struct {
 	BearerToken string
 }
 
-// T3CodeRunner 当前仅支持 T3 本地 MCP 状态探测。T3 的 MCP read-only 客户端不能启动线程，
-// 而可启动线程的模式不保证文件、网络及其他工具的强制只读隔离。
+// T3CodeRunner 通过本机实例的原生 MCP 工具读取目录并提交消息。
 type T3CodeRunner struct {
 	opts T3Options
 }
@@ -57,15 +55,33 @@ func (r *T3CodeRunner) HealthCheck(ctx context.Context) RunnerHealth {
 		return health
 	}
 	health.Available = true
+	if client.token != "" {
+		health.ExecutionBlocked = ""
+		for _, name := range []string{"t3_thread_launch", "t3_thread_send", "t3_thread_read", "t3_thread_wait"} {
+			if !client.tools[name] {
+				health.ExecutionBlocked = "T3 未提供完整会话工具，请检查授权"
+				break
+			}
+		}
+	}
 	health.ProtocolVersion = version
 	health.ServerVersion = serverVersion
 	return health
 }
 
-// RunTurn 始终 fail closed；不尝试以 approval-required、plan、提示词或 full-access 替代强制隔离。
-func (*T3CodeRunner) RunTurn(ctx context.Context, _ TurnRequest) (TurnResponse, error) {
-	if err := ctx.Err(); err != nil {
-		return TurnResponse{}, errors.Join(ErrReadOnlyUnavailable, err)
+// connect 每次操作独占 MCP 会话，避免并发消息共享请求编号和取消信号。
+func (r *T3CodeRunner) connect(ctx context.Context) (*mcpClient, error) {
+	if r.opts.BearerToken == "" {
+		return nil, ErrReadOnlyUnavailable
 	}
-	return TurnResponse{}, ErrReadOnlyUnavailable
+	state, err := discover(r.opts)
+	if err != nil {
+		return nil, err
+	}
+	c := newMCPClient(state.Origin, r.opts.BearerToken)
+	if _, _, err = c.initialize(ctx); err != nil {
+		c.close()
+		return nil, err
+	}
+	return c, nil
 }

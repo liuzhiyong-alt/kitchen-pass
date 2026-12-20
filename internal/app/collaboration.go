@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -31,6 +33,7 @@ type conversationClient interface {
 	SendTopic(context.Context, string, string, bool) (feishu.Event, error)
 	Reply(context.Context, string, string, bool) (feishu.Event, error)
 	ReadThread(context.Context, string, int) ([]feishu.Event, error)
+	ReadRootThread(context.Context, string, string, int) ([]feishu.Event, error)
 }
 
 // client 创建与已批准应用身份一致的客户端。
@@ -41,7 +44,14 @@ func (b *Collaboration) client(expectedApp string) (conversationClient, error) {
 	return b.Services.ClientForApp(expectedApp)
 }
 
-type sendPlan struct{ chatID, chatName, rootID, threadID, content, title, target, appID, participants string }
+type sendPlan struct {
+	trusted, first                                                                                     bool
+	scope                                                                                              discussionScope
+	ask                                                                                                bool
+	limit                                                                                              int
+	grant                                                                                              string
+	approvalID, botID, chatID, chatName, rootID, threadID, content, title, target, appID, participants string
+}
 
 // ListColleagues 返回脱敏团队通讯录。
 func (b *Collaboration) ListColleagues(_ context.Context, _ mcpserver.ListColleaguesRequest) (mcpserver.ListColleaguesResult, error) {
@@ -58,16 +68,35 @@ func (b *Collaboration) AuthorizeSend(ctx context.Context, req mcpserver.SendReq
 	if err != nil {
 		return err
 	}
-	if err = b.Approvals.Await(ctx, plan.target, plan.content); err != nil {
+	plan.approvalID = rand.Text()
+	if err = b.Approvals.await(ctx, Approval{ID: plan.approvalID, Target: plan.target, Content: plan.content, Title: plan.title, Mentions: mentionLabels(plan.content)}, nil); err != nil {
 		return err
 	}
+	return b.bindApproval(ctx, plan)
+}
+
+// bindApproval 在一次请求上下文内锁定唯一发送计划，取消时立即废弃授权。
+func (b *Collaboration) bindApproval(ctx context.Context, plan sendPlan) error {
 	b.mu.Lock()
+	if _, exists := b.approved[ctx]; exists || ctx.Err() != nil {
+		b.mu.Unlock()
+		b.Approvals.record(plan.approvalID, "cancelled", nil)
+		return errors.New("请求已取消或已有审批")
+	}
 	if b.approved == nil {
 		b.approved = map[context.Context]sendPlan{}
 	}
 	b.approved[ctx] = plan
 	b.mu.Unlock()
-	context.AfterFunc(ctx, func() { b.mu.Lock(); delete(b.approved, ctx); b.mu.Unlock() })
+	context.AfterFunc(ctx, func() {
+		b.mu.Lock()
+		_, pending := b.approved[ctx]
+		delete(b.approved, ctx)
+		b.mu.Unlock()
+		if pending {
+			b.Approvals.record(plan.approvalID, "cancelled", nil)
+		}
+	})
 	return nil
 }
 
@@ -78,7 +107,7 @@ func (b *Collaboration) prepare(ctx context.Context, req mcpserver.SendRequest) 
 	if s.AppID == "" || s.AppSecret == "" {
 		return sendPlan{}, errors.New("未配置飞书应用")
 	}
-	p := sendPlan{appID: s.AppID}
+	p := sendPlan{appID: s.AppID, botID: c.Feishu.BotOpenID}
 	if req.Ask != nil {
 		r := req.Ask
 		p.chatID = r.ChatID
@@ -187,15 +216,23 @@ func plainFeishuText(text string) string {
 
 // consume 消费已审批的请求，配置变化或取消后拒绝实际发送。
 func (b *Collaboration) consume(ctx context.Context, req mcpserver.SendRequest) (sendPlan, error) {
+	plan, err := b.prepare(ctx, req)
+	return b.takeApproval(ctx, plan, err)
+}
+
+// takeApproval 先原子消费，再核对最新身份、群、话题及消息，不保留失效授权。
+func (b *Collaboration) takeApproval(ctx context.Context, plan sendPlan, err error) (sendPlan, error) {
 	b.mu.Lock()
 	approved, ok := b.approved[ctx]
 	delete(b.approved, ctx)
 	b.mu.Unlock()
-	if !ok || ctx.Err() != nil {
+	if !ok {
 		return sendPlan{}, errors.New("需要本地审批")
 	}
-	plan, err := b.prepare(ctx, req)
-	if err != nil || plan != approved {
+	plan.approvalID = approved.approvalID
+	plan.grant = approved.grant
+	if err != nil || plan != approved || ctx.Err() != nil {
+		b.Approvals.record(approved.approvalID, "cancelled", nil)
 		return sendPlan{}, errors.New("发送目标或配置已变化")
 	}
 	return plan, nil
@@ -209,14 +246,18 @@ func (b *Collaboration) AskColleague(ctx context.Context, r mcpserver.AskColleag
 	}
 	client, err := b.client(p.appID)
 	if err != nil {
+		b.Approvals.record(p.approvalID, "failed", nil)
 		return mcpserver.AskColleagueResult{}, err
 	}
+	b.Approvals.record(p.approvalID, "sending", nil)
 	event, err := client.SendTopic(ctx, p.chatID, p.content, true)
+	b.Approvals.delivered(p.approvalID, event.MessageID)
 	if err != nil {
 		return mcpserver.AskColleagueResult{}, err
 	}
 	if event.ThreadID == "" {
-		return mcpserver.AskColleagueResult{}, errors.New("飞书未返回话题 ID，请在群内核对已发送消息")
+		// 普通群在首条回复前没有话题 ID，已发送的根消息仍必须建档，避免调用者误重发。
+		event.ThreadID = event.MessageID
 	}
 	if err = b.Store.EnsureThread(ctx, store.ThreadMapping{FeishuThreadID: event.ThreadID, RootMessageID: event.RootMessageID, ChatID: p.chatID, ChatName: p.chatName, TopicTitle: p.title, ParticipantsSummary: p.participants, Status: store.StatusActive}); err != nil {
 		return mcpserver.AskColleagueResult{}, err
@@ -225,7 +266,11 @@ func (b *Collaboration) AskColleague(ctx context.Context, r mcpserver.AskColleag
 		return mcpserver.AskColleagueResult{}, err
 	}
 	b.changed()
-	return mcpserver.AskColleagueResult{FeishuThreadID: event.ThreadID, URL: "https://applink.feishu.cn/client/message/link?messageId=" + url.QueryEscape(event.MessageID)}, nil
+	result := mcpserver.AskColleagueResult{FeishuThreadID: event.ThreadID, URL: "https://applink.feishu.cn/client/message/link?messageId=" + url.QueryEscape(event.MessageID)}
+	if r.WaitSeconds > 0 {
+		b.waitFeedback(ctx, p, event, r.WaitSeconds, &result)
+	}
+	return result, nil
 }
 
 // ReadThread 只允许已记录且仍在允许群中的话题；从飞书读取最新记录。
@@ -242,11 +287,18 @@ func (b *Collaboration) ReadThread(ctx context.Context, r mcpserver.ReadThreadRe
 	if !allowed {
 		return mcpserver.ReadThreadResult{}, errors.New("话题不在白名单")
 	}
-	client, err := b.client("")
+	appID := b.Config.Secrets().AppID
+	client, err := b.client(appID)
 	if err != nil {
 		return mcpserver.ReadThreadResult{}, err
 	}
-	events, err := client.ReadThread(ctx, r.ThreadID, r.Limit)
+	// 本机根消息键保持稳定，只在读取平台历史时解析真实话题 ID。
+	var events []feishu.Event
+	if t.FeishuThreadID == t.RootMessageID && strings.HasPrefix(t.RootMessageID, "om_") {
+		events, err = client.ReadRootThread(ctx, t.ChatID, t.RootMessageID, r.Limit)
+	} else {
+		events, err = client.ReadThread(ctx, r.ThreadID, r.Limit)
+	}
 	if err != nil {
 		return mcpserver.ReadThreadResult{}, err
 	}
@@ -259,7 +311,8 @@ func (b *Collaboration) ReadThread(ctx context.Context, r mcpserver.ReadThreadRe
 		name := event.SenderName
 		if event.SenderType == "app" {
 			role = store.RolePeerAI
-			if event.SenderID == c.Feishu.BotOpenID {
+			// 单条根消息查询可能只返回应用 ID，话题列表则优先返回机器人 Open ID。该兼容仅用于历史展示。
+			if event.SenderID != "" && (event.SenderID == c.Feishu.BotOpenID || event.SenderID == appID) {
 				role = store.RoleSelfAI
 				if name == "" {
 					name = c.Feishu.BotName
@@ -299,9 +352,12 @@ func (b *Collaboration) ReplyThread(ctx context.Context, r mcpserver.ReplyThread
 	}
 	client, err := b.client(p.appID)
 	if err != nil {
+		b.Approvals.record(p.approvalID, "failed", nil)
 		return mcpserver.ReplyThreadResult{}, err
 	}
+	b.Approvals.record(p.approvalID, "sending", nil)
 	event, err := client.Reply(ctx, p.rootID, p.content, true)
+	b.Approvals.delivered(p.approvalID, event.MessageID)
 	if err != nil {
 		return mcpserver.ReplyThreadResult{}, err
 	}
@@ -321,4 +377,15 @@ func (b *Collaboration) changed() {
 	if b.Notify != nil {
 		b.Notify()
 	}
+}
+
+var mentionTag = regexp.MustCompile(`<at user_id="ou_[A-Za-z0-9_-]+">([^<]*)</at>`)
+
+// mentionLabels 从已转义的最终发送文本提取真实提及名，避免展示输入别名或把正文当作提及。
+func mentionLabels(content string) string {
+	var names []string
+	for _, match := range mentionTag.FindAllStringSubmatch(content, -1) {
+		names = append(names, "@"+match[1])
+	}
+	return strings.Join(names, "、")
 }

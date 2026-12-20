@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"time"
@@ -114,7 +115,7 @@ func (s *Server) invoke(ctx context.Context, tool Tool, args json.RawMessage) ca
 		return backendOutcome(ctx, result, err)
 	case toolAsk:
 		var request AskColleagueRequest
-		if decodeArguments(args, tool, &request) != nil || !validDocURLs(request.DocURLs) {
+		if decodeArguments(args, tool, &request) != nil || !validDocURLs(request.DocURLs) || (request.WaitSeconds > 0 && len(request.Colleagues) != 1) {
 			return invalidArguments()
 		}
 		if outcome := s.authorize(ctx, SendRequest{Ask: &request}); outcome.status != 200 {
@@ -175,8 +176,15 @@ func (s *Server) authorize(ctx context.Context, request SendRequest) callOutcome
 		copy.MentionHumans = slices.Clone(copy.MentionHumans)
 		request.Reply = &copy
 	}
-	if ctx.Err() != nil || authorizer.AuthorizeSend(ctx, request) != nil || ctx.Err() != nil {
-		return callOutcome{status: 403, message: "Local approval denied or cancelled"}
+	if ctx.Err() != nil {
+		return callOutcome{status: 403, message: "Local approval cancelled or expired"}
+	}
+	err := authorizer.AuthorizeSend(ctx, request)
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return callOutcome{status: 403, message: "Local approval cancelled or expired"}
+	}
+	if err != nil {
+		return callOutcome{status: 403, message: "Local approval denied"}
 	}
 	// 用户批准可能耗时较长，发送前重新确认审计依赖仍可使用。
 	if _, err := s.audit.ListMCPCallLogs(ctx, 1); err != nil {

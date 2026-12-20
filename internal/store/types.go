@@ -6,6 +6,7 @@ import (
 )
 
 const (
+	StatusT3Waiting = "t3_waiting"
 	StatusActive    = "active"
 	StatusEscalated = "escalated"
 	StatusPaused    = "paused"
@@ -30,6 +31,9 @@ type ThreadMapping struct {
 	RootMessageID       string `json:"root_message_id"`
 	TopicTitle          string `json:"topic_title"`
 	ParticipantsSummary string `json:"participants_summary"`
+	T3Pending           string `json:"-"`
+	T3Binding           string `json:"-"`
+	T3RunID             string `json:"t3_run_id,omitempty"`
 	T3ThreadID          string `json:"t3_thread_id"`
 	ConsecutiveBotTurns int    `json:"consecutive_bot_turns"`
 	LastDurationMS      int64  `json:"last_duration_ms"`
@@ -49,6 +53,7 @@ type TopicFilter struct {
 
 // ProcessedMessage 是用于原子去重的飞书消息标识。
 type ProcessedMessage struct {
+	Pending        string `json:"-"`
 	MessageID      string `json:"message_id"`
 	FeishuThreadID string `json:"feishu_thread_id"`
 	SenderType     string `json:"sender_type"`
@@ -89,7 +94,7 @@ func timestamp(value int64) int64 {
 // validStatus 判断话题状态是否属于文档定义的状态集合。
 func validStatus(status string) bool {
 	switch status {
-	case StatusActive, StatusEscalated, StatusPaused, StatusDone, StatusError:
+	case StatusT3Waiting, StatusActive, StatusEscalated, StatusPaused, StatusDone, StatusError:
 		return true
 	}
 	return false

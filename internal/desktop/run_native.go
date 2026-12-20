@@ -37,6 +37,7 @@ func Run(rawURL string, hooks Hooks) error {
 	h.bindTray(func() string { return hooks.mcpAddress(base) })
 	h.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		h.running.Store(true)
+		h.restoreLayout()
 		active.Store(&actions{show: h.show, stop: h.stop})
 		go h.refreshTray()
 	})
@@ -58,6 +59,18 @@ type nativeHost struct {
 
 // bindWindow 拦截窗口关闭；macOS 全屏窗口必须退出全屏后再隐藏。
 func (h *nativeHost) bindWindow() {
+	// 只保存正常窗口。拖拽结束后再读尺寸，避免连续写磁盘。
+	var revision atomic.Uint64
+	for _, event := range []events.WindowEventType{events.Common.WindowDidResize, events.Common.WindowDidMove} {
+		h.window.OnWindowEvent(event, func(*application.WindowEvent) {
+			id := revision.Add(1)
+			time.AfterFunc(350*time.Millisecond, func() {
+				if h.running.Load() && revision.Load() == id {
+					application.InvokeAsync(h.saveLayout)
+				}
+			})
+		})
+	}
 	h.window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if h.allowQuit.Load() {
 			return
@@ -66,6 +79,14 @@ func (h *nativeHost) bindWindow() {
 		application.InvokeAsync(h.closeWindow)
 	})
 	if runtime.GOOS == "darwin" {
+		// 全屏过渡中收到关窗时，AppKit 会忽略首次退出请求。完成进入后再检查一次。
+		h.window.OnWindowEvent(events.Mac.WindowDidEnterFullScreen, func(*application.WindowEvent) {
+			application.InvokeAsync(func() {
+				if h.running.Load() && h.closing.Load() && h.window.IsFullscreen() {
+					h.window.UnFullscreen()
+				}
+			})
+		})
 		h.window.OnWindowEvent(events.Mac.WindowDidExitFullScreen, func(*application.WindowEvent) { application.InvokeAsync(h.finishClosing) })
 		h.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { h.show() })
 	}
@@ -97,7 +118,7 @@ func (h *nativeHost) finishClosing() {
 }
 
 // hide 隐藏窗口但保留 HTTP 和 Bot 服务。
-func (h *nativeHost) hide() { h.window.Hide(); setDockVisible(false) }
+func (h *nativeHost) hide() { h.saveLayout(); h.window.Hide(); setDockVisible(false) }
 
 // show 在原生线程恢复、显示并聚焦主窗口。
 func (h *nativeHost) show() {
@@ -146,7 +167,7 @@ func (h *nativeHost) requestQuit() {
 func (h *nativeHost) stop() {
 	if h.running.Load() && h.allowQuit.CompareAndSwap(false, true) {
 		// 不等待原生退出完成，避免 HTTP 退出请求与 server.Shutdown 互相等待。
-		application.InvokeAsync(h.app.Quit)
+		application.InvokeAsync(func() { h.saveLayout(); h.app.Quit() })
 	}
 }
 

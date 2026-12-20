@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"sync/atomic"
 	"time"
 
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/desktop"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 // main 不加载实际业务配置、不连接飞书、不修改操作系统登录项。
@@ -42,6 +44,27 @@ func main() {
 			fail("关窗导致桌面退出")
 		}
 		waitFor("window shown again", func() bool { return shown.Load() && window.IsVisible() })
+		if runtime.GOOS == "darwin" {
+			// 全屏关窗必须等 AppKit 完成退出空间的动画，才能正常隐藏和重新激活。
+			var entered atomic.Bool
+			window.OnWindowEvent(events.Mac.WindowDidEnterFullScreen, func(*application.WindowEvent) { entered.Store(true) })
+			for _, stable := range []bool{true, false} {
+				shown.Store(false)
+				entered.Store(false)
+				window.Fullscreen()
+				if stable {
+					waitFor("entered fullscreen", entered.Load)
+				} else {
+					waitFor("starting fullscreen", window.IsFullscreen)
+				}
+				window.Close()
+				waitFor("fullscreen closed and hidden", func() bool { return !window.IsFullscreen() && !window.IsVisible() })
+				if !desktop.Show() {
+					fail("全屏关窗后无法唤醒")
+				}
+				waitFor("restored on active Space", func() bool { return shown.Load() && window.IsVisible() && !window.IsFullscreen() && window.IsFocused() })
+			}
+		}
 		confirmDialogs()
 		if !desktop.Stop() {
 			fail("无法请求桌面退出")

@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>kitchen pass</title>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="processing.css">
 </head>
 <body class="side-nav">
 <div class="app-shell">
@@ -43,7 +44,8 @@
           <div class="nav-sub" id="activitySubNav">
             <button type="button" class="cur" data-sub-filter="all"><span>全部话题</span><em>0</em></button>
             <button type="button" data-sub-filter="escalated"><span>待拍板</span><em id="subEscCount">0</em></button>
-            <button type="button" data-sub-filter="active"><span>查证中</span><em>0</em></button>
+            <button type="button" data-sub-filter="running"><span>处理中</span><em>0</em></button>
+            <button type="button" data-sub-filter="active"><span>等待回复</span><em>0</em></button>
             <button type="button" data-sub-filter="done"><span>已收敛</span><em>0</em></button>
           </div>
         </div>
@@ -134,6 +136,7 @@
       <!-- ==================== 1. 总览（极简紧凑，配 Magpie .field 弹出选择器） ==================== -->
       <main class="view" id="view-overview">
         <section class="list" id="approvalList" hidden aria-label="待确认发送"></section>
+        <div class="sub" id="actionNotice" hidden role="status"></div>
         <section class="list" id="serviceList">
           <div class="row" id="rowFeishu">
             <span class="ic-box">
@@ -182,7 +185,7 @@
             </span>
             <div class="who">
               <div class="name">
-                <span class="t">本地 HTTP MCP</span>
+                <span class="t">本地 HTTP MCP</span><span class="st muted" id="overviewMcp">未知</span>
                 <code style="color:var(--fg-2);">—</code>
               </div>
               <div class="sub">读取今日统计…</div>
@@ -194,6 +197,15 @@
           </div>
         </section>
 
+        <details class="list" id="quickStart">
+          <summary>快速开始　<span class="st muted" id="setupProgress">读取中</span></summary>
+          <div class="row"><span class="who">填写飞书应用凭证</span><button class="text-btn" data-jump="feishu" id="setupCredentials">查看</button></div>
+          <div class="row"><span class="who">测试连接并获取机器人身份</span><button class="text-btn" data-jump="feishu" id="setupBot">查看</button></div>
+          <div class="row"><span class="who">开启协作群</span><button class="text-btn" data-jump="feishu" id="setupGroups">查看</button></div>
+          <div class="row"><span class="who">核对成员与机器人绑定</span><button class="text-btn" data-jump="feishu" id="setupTeam">查看</button></div>
+          <div class="row"><span class="who">检查 T3 连接与消息处理</span><button class="text-btn" data-jump="feishu" id="setupT3">查看</button></div>
+          <div class="row"><span class="who">接入 MCP 客户端</span><button class="text-btn" data-jump="mcp" id="setupMcp">查看</button></div>
+        </details>
         <div class="row-head">
           <span class="label">最近协作话题</span>
           <button type="button" class="text-btn" data-jump="activity">全部话题 ›</button>
@@ -241,15 +253,16 @@
               <div class="sub">App ID: <code id="dispAppId"></code> · bot_open_id: <code id="dispBotId">—</code></div>
             </div>
             <div class="end">
-              <span class="st muted">文档授权暂未开放</span>
+              <button class="pop-btn primary" type="button" data-action="processing">消息处理…</button>
             </div>
           </div>
         </section>
 
         <div class="row-head">
           <span class="label">协作群白名单</span>
-          <span class="label">仅开启群内 @我 触发</span>
+          <input class="inp" type="search" id="groupSearch" aria-label="搜索协作群" placeholder="搜索群名称或 ID">
         </div>
+        <div id="groupNotice" role="status" class="sub" hidden></div>
         <section class="list" id="groupList"></section>
 
         <div class="row-head">
@@ -278,7 +291,7 @@
             </span>
             <div class="who">
               <div class="name"><span class="t">本地 Streamable HTTP MCP</span><span class="st muted" id="mcpState">读取中</span></div>
-              <div class="sub"><span id="mcpToolCount">读取中</span></div>
+              <div class="sub"><span id="mcpToolCount">读取中</span></div><div class="sub">将配置 JSON 添加到客户端的 MCP 设置，再重新连接。</div>
             </div>
             <div class="end">
               <button type="button" class="pop-btn" id="copyMcpJsonBtn">复制配置 JSON</button>
@@ -294,11 +307,15 @@
             </div>
           </div>
           <div class="row">
-            <span style="font-size:11.5px;color:var(--muted);">端点</span><input class="inp mono" id="mcpPort" type="number" min="1" max="65535" aria-label="MCP 端口" style="width:90px">
+            <span style="font-size:11.5px;color:var(--muted);">更改端口后，请同步更新客户端地址</span><input class="inp mono" id="mcpPort" type="number" min="1" max="65535" aria-label="MCP 端口" style="width:90px">
             <button type="button" class="text-btn" id="copyMcpUrlBtn" style="font-family:var(--code);color:var(--fg);">—</button>
           </div>
         </section>
 
+        <details class="mcp-help"><summary>如何接入客户端</summary>
+          <p>在支持 Streamable HTTP 的客户端添加 MCP 服务，将本页 URL 填到服务器地址，或复制配置 JSON 合并到客户端配置。保存后重新连接，调用一次 feishu_list_colleagues，再查看会话和最近调用。</p>
+          <p>客户端须运行在本机。更改端口后，原连接会断开，需同步修改客户端地址。</p>
+        </details>
         <div class="row-head"><span class="label">注册工具</span></div>
         <section class="list" id="mcpTools"></section>
         <div class="row-head"><span class="label">最近调用</span></div>
@@ -351,7 +368,6 @@
                 </div>
               </div>
             </div>
-            <div class="row"><div class="who"><div class="name">只读协作指令</div></div><textarea class="inp mono" id="guardPrompt" aria-label="只读协作指令"></textarea></div>
           </section>
         </div>
 
@@ -362,6 +378,7 @@
               <div class="who"><div class="name"><span class="t">外观</span></div></div>
               <div class="end">
                 <div class="segs" id="themeSeg">
+                  <button type="button" data-th="system">跟随系统</button>
                   <button type="button" class="on" data-th="light">浅色</button>
                   <button type="button" data-th="dark">深色</button>
                 </div>
@@ -446,28 +463,26 @@
     </div>
     <div class="editor-body">
       <label for="fmAppId">App ID</label>
-      <div><input class="inp mono" id="fmAppId" value=""></div>
+      <div><input class="inp mono" id="fmAppId" required aria-describedby="fmTestHint"></div>
 
       <label for="fmSecret">App Secret</label>
       <div>
-        <input class="inp mono" id="fmSecret" type="password" autocomplete="new-password">
+        <div class="secret-line"><input class="inp mono" id="fmSecret" type="password" autocomplete="new-password" aria-describedby="fmTestHint"><button class="pop-btn" id="fmReveal" type="button">显示密钥</button></div>
         <div class="hint">仅保存于本机 secrets.json（0600 权限），导出团队配置时自动剥离。</div>
       </div>
 
       <label for="fmBotName">机器人名称</label>
       <div><input class="inp" id="fmBotName" ></div>
 
-      <label for="fmPrompt">只读协作指令</label>
-      <div>
-        <textarea class="inp mono" id="fmPrompt"></textarea>
-      </div>
-      <div class="hint" id="fmTestHint" role="status">测试使用已保存的凭证。修改凭证后先保存，再测试连接。</div>
+      <div class="hint full">在<a href="https://open.feishu.cn/app" rel="noopener noreferrer" target="_blank">飞书开放平台</a>创建企业自建应用，添加机器人能力，再从「凭证与基础信息」复制 App ID 和 App Secret。</div>
+      <div class="hint full" id="fmTestHint" role="status"></div>
     </div>
     <div class="bar">
       <button type="button" class="text-btn" id="fmTestBtn">测试已保存凭证</button>
       <div style="display:flex;gap:7px;">
         <button type="button" class="pop-btn" data-close-modal="feishuModal">取消</button>
-        <button type="button" class="pop-btn primary" id="fmSaveBtn">保存</button>
+        <button type="button" class="pop-btn" id="fmSaveBtn">保存</button>
+        <button type="button" class="pop-btn primary" id="fmSaveTest">保存并测试</button>
       </div>
     </div>
   </div>
@@ -487,6 +502,8 @@
       <label for="mmAlias">别名 / 职责</label>
       <div><input class="inp" id="mmAlias" placeholder="例如：chenqi / 后端"></div>
 
+      <label for="mmPair" id="mmPairLabel" hidden>合并同步记录</label>
+      <select class="inp" id="mmPair" hidden></select>
       <label for="mmBot">对应机器人名</label>
       <div><input class="inp" id="mmBot" placeholder="例如：陈七-AI"></div>
 
@@ -541,5 +558,6 @@
 <script src="render.js" defer></script>
 <script src="app.js" defer></script>
 <script src="events.js" defer></script>
+<script src="processing.js" defer></script>
 </body>
 </html>

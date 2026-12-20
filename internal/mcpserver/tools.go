@@ -25,8 +25,9 @@ const (
 func Tools() []Tool {
 	return []Tool{
 		newTool(toolList, "读取团队通讯录及白名单群状态", true, map[string]any{}),
-		newTool(toolAsk, "请求本地用户批准后创建协作话题；不会自动发送", false, map[string]any{
-			"colleagues": stringArray(1, 20, 128), "title": stringSchema(200), "question": stringSchema(12000),
+		newTool(toolAsk, "按使用者的目标发起协作。指定一位同事时设置 wait_seconds 等待反馈与消息凭据，超时请读取原话题，不要重复发起", false, map[string]any{
+			"wait_seconds": map[string]any{"type": "integer", "minimum": 1, "maximum": 300},
+			"colleagues":   stringArray(1, 20, 128), "title": stringSchema(200), "question": stringSchema(12000),
 			"doc_urls": stringArray(0, 20, 2048), "chat_id": stringSchema(256),
 		}, "colleagues", "title", "question"),
 		newTool(toolRead, "读取话题记录并标注人类与 AI 发送者", true, map[string]any{

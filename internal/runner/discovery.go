@@ -54,7 +54,10 @@ func discover(opts T3Options) (runtimeState, error) {
 	// 正常运行使用 userdata；开发模式使用 dev。仅当首选不存在时考虑开发状态。
 	state, err := readRuntime(filepath.Join(home, "userdata", "server-runtime.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return readRuntime(filepath.Join(home, "dev", "server-runtime.json"))
+		state, err = readRuntime(filepath.Join(home, "dev", "server-runtime.json"))
+		if errors.Is(err, os.ErrNotExist) {
+			return state, errors.Join(ErrUnavailable, err)
+		}
 	}
 	return state, err
 }
@@ -83,7 +86,7 @@ func readRuntime(path string) (runtimeState, error) {
 		return runtimeState{}, errors.New("T3 runtime 启动时间无效")
 	}
 	if !processAlive(state.PID) {
-		return runtimeState{}, errors.New("T3 runtime PID 不存活或无法验证")
+		return runtimeState{}, errors.Join(ErrUnavailable, errors.New("T3 runtime PID 不存活或无法验证"))
 	}
 	state.Origin = origin
 	return state, nil

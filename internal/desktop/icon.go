@@ -10,9 +10,11 @@ import (
 // trayIcon 绘制独立的简洁通行证图案；右下角状态点分别显示在线、暂停和异常。
 func trayIcon(s Status) []byte {
 	img := image.NewNRGBA(image.Rect(0, 0, 32, 32))
-	body := color.NRGBA{R: 42, G: 115, B: 124, A: 255}
+	body := color.NRGBA{R: 60, G: 60, B: 60, A: 255}
 	dot := color.NRGBA{R: 222, G: 86, B: 78, A: 255}
-	if !s.Listening {
+	if s.MCPOnly {
+		dot = color.NRGBA{R: 210, G: 210, B: 210, A: 255}
+	} else if !s.Listening {
 		dot = color.NRGBA{R: 150, G: 150, B: 150, A: 255}
 	} else if s.Connected {
 		dot = color.NRGBA{R: 55, G: 180, B: 105, A: 255}

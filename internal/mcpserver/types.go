@@ -41,15 +41,19 @@ type ListColleaguesResult struct {
 
 // AskColleagueRequest 表示新话题草稿；文档链接不会由 MCP 服务访问。
 type AskColleagueRequest struct {
-	Colleagues []string `json:"colleagues"`
-	Title      string   `json:"title"`
-	Question   string   `json:"question"`
-	DocURLs    []string `json:"doc_urls,omitempty"`
-	ChatID     string   `json:"chat_id,omitempty"`
+	WaitSeconds int      `json:"wait_seconds,omitempty"`
+	Colleagues  []string `json:"colleagues"`
+	Title       string   `json:"title"`
+	Question    string   `json:"question"`
+	DocURLs     []string `json:"doc_urls,omitempty"`
+	ChatID      string   `json:"chat_id,omitempty"`
 }
 
 // AskColleagueResult 返回已获批准并创建的话题标识和链接。
 type AskColleagueResult struct {
+	Status         string `json:"status,omitempty"`
+	Feedback       string `json:"feedback,omitempty"`
+	MessageID      string `json:"message_id,omitempty"`
 	FeishuThreadID string `json:"feishu_thread_id"`
 	URL            string `json:"url"`
 }

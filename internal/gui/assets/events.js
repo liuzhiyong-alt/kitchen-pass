@@ -34,9 +34,16 @@ function bindNavigation() {
 // 总览监听、模式选择和健康探测。
 function bindOverview() {
   $('approvalList').addEventListener('click',e => {
+    const stop=e.target.closest('[data-stop-discussion]');
+    if (stop) return mutate(`discussions/${pathID(stop.dataset.stopDiscussion)}/stop`,'POST',{},['overview'],'本次讨论已停止，其他话题的信任不变');
     const button=e.target.closest('[data-approval]'); if(!button) return;
+    if (button.dataset.retry) {
+      mutate(`approvals/${pathID(button.dataset.approval)}/retry`,'POST',{},['overview'],'已申请重新审批，请核对新请求');
+      return;
+    }
+    if (button.dataset.discussion) return mutate(`approvals/${pathID(button.dataset.approval)}`,'POST',{allow:true,discussion:true},['overview'],'已确认本话题连续讨论');
     const allow=button.dataset.allow==='true';
-    mutate(`approvals/${pathID(button.dataset.approval)}`,'POST',{allow},['overview'],allow?'已批准发送':'已拒绝发送');
+    mutate(`approvals/${pathID(button.dataset.approval)}`,'POST',{allow},['overview'],allow?'已批准，请查看实际发送结果':'已拒绝发送');
   });
   on('modeField',e => {
     if (!state.overview) return;
@@ -47,7 +54,8 @@ function bindOverview() {
   const listen = () => {
     const o = state.overview;
     if (!o) return;
-    const patch = o.mode === 'mcp-only' ? {mode:'full',listening:true} : {listening:!o.listening};
+    if (o.mode === 'mcp-only') return showToast('仅发起模式不监听飞书，请在总览中切换运行模式');
+    const patch = {listening:!o.listening};
     mutate('listen','POST',patch,['overview','settings'],'监听设置已保存');
   };
   ['feishuSwitch','traySwitch','topListenBtn'].forEach(id => on(id,listen));
@@ -86,6 +94,11 @@ function topicEvent(e) {
     else showToast('该话题没有飞书消息 ID');
     return;
   }
+  if (b?.dataset.actDone) {
+    const {actDone, done} = b.dataset;
+    mutate(`topics/${pathID(actDone)}/done`,'POST',{done:done==='true'},['topics','overview'],'话题状态已更新');
+    return;
+  }
   const id = b?.dataset.actReset || b?.dataset.actPause;
   if (id) {
     const action = b.dataset.actReset ? 'reset-turns' : 'pause';
@@ -115,58 +128,97 @@ function bindTopics() {
 
 // 凭证弹窗只以最新读取成功的配置为基准，不允许陈旧配置覆盖当前值。
 let credentialBaseline = '';
-function credentialsAreCurrent() { return ['feishu','settings'].every(k => state.resources[k]?.phase === 'ready'); }
-function credentialSnapshot() { return JSON.stringify([state.feishu?.app_id,state.feishu?.bot_name,state.feishu?.has_secret,state.settings?.guard?.system_prompt]); }
+// 仅在飞书配置最近一次读取成功时允许编辑。
+function credentialsAreCurrent() { return state.resources.feishu?.phase === 'ready'; }
+// 防止弹窗覆盖其他窗口更新的应用信息。
+function credentialSnapshot() { return JSON.stringify([state.feishu?.app_id,state.feishu?.bot_name,state.feishu?.has_secret]); }
+// 只对出错字段标记无效，关闭后不复用错误。
+function credentialHint(message,field) {
+  for (const id of ['fmAppId','fmSecret']) $(id).setAttribute('aria-invalid',String(id === field));
+  text('fmTestHint',message);
+  $('fmTestHint').classList.toggle('error',Boolean(field));
+  if (field) $(field).focus();
+}
+// 切换应用后必须重新输入密钥，禁止复用旧应用凭证。
+function syncSecretRequirement() {
+  const keep = state.feishu.has_secret && value('fmAppId') === state.feishu.app_id;
+  $('fmSecret').required = !keep;
+  $('fmSecret').placeholder = keep ? '已配置，留空不修改' : '请输入此应用的 App Secret';
+}
+// 只读取应用名称和 ID，绝不回填密钥。
 function editCredentials(event) {
-  if (!credentialsAreCurrent()) return showToast('飞书或指令配置尚未读取成功，请刷新后再试');
+  if (!credentialsAreCurrent()) return showToast('飞书配置尚未读取成功，请刷新后再试');
   credentialBaseline = credentialSnapshot();
   $('fmAppId').value = state.feishu.app_id || ''; $('fmBotName').value = state.feishu.bot_name || '';
-  $('fmSecret').value = ''; $('fmSecret').placeholder = state.feishu.has_secret ? '已配置，留空不修改' : '请输入 App Secret';
-  $('fmPrompt').value = state.settings?.guard?.system_prompt || '';
-  text('fmTestHint','测试使用已保存的凭证。修改凭证后先保存，再测试连接。');
+  $('fmSecret').value = '';
+  syncSecretRequirement();
+  credentialHint('更换 App ID 时需填写对应密钥。保存并测试会立即连接飞书。首次绑定后请在消息处理中重新确认自动处理。');
   openModal('feishuModal',event?.currentTarget);
 }
-async function saveCredentials() {
-  // 弹窗打开后若发生读取失败或其他配置变更，必须重新读取并确认草稿。
+// 保存成功后才能测试。测试失败时保留成功的配置并允许直接重试。
+async function saveCredentials(testAfter) {
   if (!credentialsAreCurrent() || credentialBaseline !== credentialSnapshot()) {
-    text('fmTestHint','配置可能已变化或读取失败，请关闭弹窗、刷新并重新编辑后再保存。'); return;
+    return credentialHint('配置可能已变化或读取失败，请关闭弹窗、刷新并重新编辑后再保存。');
   }
   const body = {app_id:value('fmAppId'),bot_name:value('fmBotName')};
   if (value('fmSecret')) body.app_secret = value('fmSecret');
-  if (!body.app_id) return showToast('请填写 App ID');
-  const prompt = $('fmPrompt').value, originalPrompt = state.settings?.guard?.system_prompt;
-  if (!await mutate('feishu/credentials','PUT',body,['feishu','settings','overview'],null,true)) return;
+  if (!body.app_id) return credentialHint('请填写 App ID','fmAppId');
+  syncSecretRequirement();
+  if (!body.app_secret && $('fmSecret').required) return credentialHint('请填写新应用的 App Secret','fmSecret');
+  if (!await mutate('feishu/credentials','PUT',body,['feishu','overview'],null,true)) return credentialHint(state.saveStatus);
   $('fmSecret').value = '';
-  if (!credentialsAreCurrent()) {
-    state.saveStatus = '应用凭证已提交，但配置刷新失败；只读协作指令未提交。请刷新后重新编辑。';
-    text('fmTestHint',state.saveStatus); renderResourceStatus(); showToast(state.saveStatus); return;
+  if (state.saveStatus || !credentialsAreCurrent() || body.app_id !== state.feishu.app_id) {
+    credentialBaseline = '';
+    return credentialHint('凭证已保存，但当前配置未确认。请关闭并刷新后重试。');
   }
   credentialBaseline = credentialSnapshot();
-  const credentialWarning = state.saveStatus;
-  // 用户未编辑指令时不重复写入；编辑期间指令被其他操作改变则保留新值。
-  if (prompt !== originalPrompt && state.settings?.guard?.system_prompt !== originalPrompt) {
-    state.saveStatus = '应用凭证已保存，但只读协作指令已变化，未覆盖。请刷新后重新编辑。';
-    credentialBaseline = ''; text('fmTestHint',state.saveStatus); renderResourceStatus(); showToast(state.saveStatus); return;
-  }
-  if (prompt !== originalPrompt && !await updateSettings('guard',{system_prompt:prompt})) {
-    state.saveStatus = '应用凭证已保存生效，但只读协作指令保存失败；请重试保存指令。';
-    text('fmTestHint',state.saveStatus); renderResourceStatus(); showToast(state.saveStatus); return;
-  }
+  syncSecretRequirement();
+  if (testAfter && !await testCredentials()) return credentialHint('凭证已保存，但连接测试失败。'+state.saveStatus);
   closeModal('feishuModal'); flashRow('feishuAppRow');
-  if (credentialWarning && !state.saveStatus) { state.saveStatus = credentialWarning; renderResourceStatus(); }
-  if (!state.saveStatus) showToast('飞书应用凭证已保存，可测试连接');
+  if (!state.saveStatus) showToast(testAfter ? '凭证已保存，飞书连接测试成功' : '飞书应用凭证已保存，可测试连接');
 }
+// 测试只提交空请求，服务端读取已保存的密钥。
+function testCredentials() {
+  return mutate('feishu/test','POST',{},['feishu','overview'],'飞书连接测试成功',true).then(ok=>{
+    $('groupNotice').hidden=ok;
+    text('groupNotice',ok?'':'获取失败，显示上次保存的群。'+state.saveStatus);
+    return ok;
+  });
+}
+// 编辑成员身份与别名。
 function editMember(member = {},anchor) {
   state.memberId = member.id ?? null;
   text('mmTitle',state.memberId ? '编辑团队成员' : '添加团队成员');
   $('mmName').value = member.name || ''; $('mmAlias').value = list(member.aliases).join(' / ');
   $('mmBot').value = member.bot_name || ''; $('mmBotId').value = member.bot_open_id || ''; $('mmDev').value = member.user_open_id || '';
+  const pair=$('mmPair');
+  pair.dataset.revision=state.feishu.team_revision||'';
+  pair.replaceChildren(new Option('不合并，手动填写',''));
+  for(const bot of list(state.feishu.colleagues)){
+    if(bot.id===member.id || bot.user_open_id || !bot.bot_open_id || list(bot.aliases).length)continue;
+    const opt=new Option((bot.bot_name||bot.name)+' · '+bot.bot_open_id,bot.id);
+    opt.dataset.name=bot.bot_name||bot.name;
+    opt.dataset.bot=bot.bot_open_id;
+    pair.add(opt);
+  }
+  pair.hidden=$('mmPairLabel').hidden=!pair.dataset.revision||pair.options.length<2||!!member.bot_open_id;
+  pair.onchange=()=>{
+    const option=pair.selectedOptions[0];
+    $('mmBot').value=option.dataset.name||member.bot_name||'';
+    $('mmBotId').value=option.dataset.bot||member.bot_open_id||'';
+  };
   openModal('memberModal',anchor);
 }
+// 仅显式选择合并时才提交独立机器人记录 ID。
 async function saveMember() {
   if (!value('mmName')) return showToast('请填写同事姓名');
   const body = {name:value('mmName'),aliases:value('mmAlias').split(/[/,，、]/).map(x => x.trim()).filter(Boolean),bot_name:value('mmBot'),bot_open_id:value('mmBotId'),user_open_id:value('mmDev')};
   if (state.memberId) body.id = state.memberId;
+  if ($('mmPair').dataset.revision) body.team_revision=$('mmPair').dataset.revision;
+  if (value('mmPair')) {
+    if(!body.user_open_id)return showToast('请先填写或核对用户 ID');
+    body.pair_id=value('mmPair');
+  }
   if (await mutate('feishu/team','POST',body,['feishu','settings'],'成员已保存')) closeModal('memberModal');
 }
 // 导入导出只保留允许共享的字段，未知字段及凭证不会被复制或上传。
@@ -205,10 +257,29 @@ async function exportTeam() {
   } catch (error) { showToast(`导出失败：${error.message}`); }
 }
 function bindFeishu() {
-  on('editFeishuBtn',editCredentials); on('fmSaveBtn',saveCredentials);
-  const test = () => mutate('feishu/test','POST',{},['feishu','overview'],'飞书连接测试成功',true);
-  on('testFeishuBtn',test); on('fmTestBtn',() => { if (value('fmSecret') || value('fmAppId') !== state.feishu?.app_id || !state.feishu?.has_secret) { text('fmTestHint','草稿未保存，无法测试。请先保存，再使用“测试连接”。'); return; } test(); });
+  on('editFeishuBtn',editCredentials);
+  on('fmSaveBtn',() => saveCredentials(false));
+  on('fmSaveTest',() => saveCredentials(true));
+  on('fmReveal',() => {
+    const reveal = $('fmSecret').type === 'password';
+    $('fmSecret').type = reveal ? 'text' : 'password';
+    text('fmReveal',reveal ? '隐藏密钥' : '显示密钥');
+  });
+  $('fmAppId').addEventListener('input',syncSecretRequirement);
+  $('groupSearch').addEventListener('input',renderFeishu);
+  on('testFeishuBtn',testCredentials);
+  on('fmTestBtn',async () => {
+    if (!credentialsAreCurrent() || value('fmSecret') || value('fmAppId') !== state.feishu?.app_id || !state.feishu?.has_secret) {
+      return credentialHint('请先保存当前凭证，或选择“保存并测试”。');
+    }
+    credentialHint(await testCredentials() ? '连接测试成功' : '连接测试失败。'+state.saveStatus);
+  });
   $('groupList').addEventListener('click',e => {
+    const trust=e.target.closest('[data-trust]');
+    if (trust) {
+      const enabled=trust.dataset.enabled!=='true';
+      return mutate('feishu/trust','PUT',{chat:trust.dataset.chat,peer:trust.dataset.trust,enabled},['feishu','overview'],enabled?'已允许本群指定机器人自动协作':'已取消信任');
+    }
     const b = e.target.closest('[data-gsw]'); if(!b) return;
     mutate(`feishu/groups/${pathID(b.dataset.gsw)}`,'PUT',{enabled:b.getAttribute('aria-checked') !== 'true'},['feishu','settings','overview'],'群白名单已更新');
   });
@@ -223,7 +294,10 @@ function bindFeishu() {
       confirmOperation('删除团队成员',`确定删除「${member.name}」？该成员的团队映射将被移除。`,'确认删除',() => mutate(`feishu/team/${pathID(member.id)}`,'DELETE',undefined,['feishu','settings'],'成员已删除'),b);
     }
   }));
-  on('syncTeamBtn',() => mutate('feishu/team/sync','POST',{},['feishu','settings'],'团队同步完成'));
+  on('syncTeamBtn',() => {
+    if(!list(state.feishu?.allowed_groups).some(g=>g.enabled))return showToast('请先启用一个协作群');
+    return mutate('feishu/team/sync','POST',{},['feishu','settings'],'已同步，请核对成员与机器人绑定');
+  });
   on('importTeamBtn',() => $('teamImportFile').click());
   $('teamImportFile').addEventListener('change',async e => {
     const file = e.target.files[0]; if (!file) return;
@@ -235,13 +309,13 @@ function bindFeishu() {
         if (entries.some(x => typeof x.id !== 'string' || !x.id || typeof x.name !== 'string' || !x.name) || new Set(entries.map(x => x.id)).size !== entries.length) throw new Error('成员或群 ID 无效或重复');
       }
       if (!await refresh.feishu()) return showToast('无法读取当前团队配置，请稍后重试导入');
-      const previous = teamConfig(state.feishu);
+      const previous = teamConfig(state.feishu),revision=state.feishu.team_revision;
       const detail = `导入会整体替换群白名单和团队通讯录。\n\n${describeTeamChanges(previous,next)}\n\n确认后保存；取消不会更改配置。`;
       confirmOperation('预览团队导入',detail,'确认覆盖导入',async isCurrent => {
         const refreshed = await refresh.feishu();
         if (!isCurrent()) return false;
-        if (!refreshed || JSON.stringify(teamConfig(state.feishu)) !== JSON.stringify(previous)) { showToast('团队配置已变化或读取失败，请重新导入预览'); closeModal('confirmModal'); return false; }
-        return mutate('feishu/team/import','POST',next,['feishu','settings'],'团队配置已导入',true);
+        if (!refreshed || revision!==state.feishu.team_revision || JSON.stringify(teamConfig(state.feishu)) !== JSON.stringify(previous)) { showToast('团队配置已变化或读取失败，请重新导入预览'); closeModal('confirmModal'); return false; }
+        return mutate('feishu/team/import','POST',{...next,team_revision:revision},['feishu','settings'],'团队配置已导入',true);
       },$('importTeamBtn'));
     }
     catch { showToast('导入失败：无效 JSON 文件'); } finally { e.target.value = ''; }
@@ -261,7 +335,7 @@ function bindMcp() {
     setChanging(true);
     try {
       const result = await request('mcp/config','PUT',{bind:'127.0.0.1',port});
-      if (result?.rebound) location.replace(`http://127.0.0.1:${port}/`);
+      if (result?.rebound) location.replace(`http://127.0.0.1:${port}/#mcp`);
       else { const results = await Promise.all([refresh.mcp(),refresh.overview(),refresh.settings()]); showToast(results.includes(false) ? 'MCP 端口已提交，但刷新失败' : 'MCP 端口已更新'); }
     } catch (error) { showToast(`端口更新失败：${error.message}`); inputValue('mcpPort',state.mcp.port,true); }
     finally { setChanging(false); }
@@ -274,7 +348,7 @@ function bindSettings() {
   segments.forEach(([id,key,section,field,convert = String]) => bind(`#${id} button`,b => updateSettings(section,{[field]:convert(b.dataset[key])})));
   const switches = [['swAuto','ui','auto_start'],['swMotion','ui','reduce_motion'],['swNotify','ui','notifications'],['swQuit','ui','check_before_quit'],['swCheck','update','auto_check'],['swDownload','update','auto_download']];
   switches.forEach(([id,section,field]) => on(id,() => updateSettings(section,{[field]:$(id).getAttribute('aria-checked') !== 'true'})));
-  const inputs = [['runnerPort','runner','t3_port'],['guardPrompt','guard','system_prompt'],['mirrorPrefix','update','mirror_prefix'],['feedURL','update','custom_feed_url']];
+  const inputs = [['runnerPort','runner','t3_port'],['mirrorPrefix','update','mirror_prefix'],['feedURL','update','custom_feed_url']];
   inputs.forEach(([id,section,field]) => $(id).addEventListener('change',async () => {
     let val = $(id).value;
     if (id === 'runnerPort') {
@@ -332,6 +406,12 @@ function initSegments() {
     group.setAttribute('role','group'); group.setAttribute('aria-label',labels[group.id] || '默认执行引擎');
     group.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed',String(b.classList.contains('on'))));
   });
+  // 端口变更会切换浏览器存储域，通过片段返回 MCP 页。
+  try {
+    const last = location.hash === '#mcp' ? 'mcp' : localStorage.getItem('kp.view');
+    if (Object.hasOwn(VIEW_META,last)) state.view = last;
+    if (location.hash === '#mcp') history.replaceState(null,'',location.pathname);
+  } catch { /* 禁用存储时从总览开始。 */ }
   syncTopicNavigation(); selectSettingsTab(state.settingsTab); setView(state.view);
 }
 bindNavigation(); bindOverview(); bindTopics(); bindFeishu(); bindMcp(); bindSettings(); bindDialogs(); initSegments();

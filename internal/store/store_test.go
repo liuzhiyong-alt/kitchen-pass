@@ -194,3 +194,82 @@ func TestInvalidStoreInput(t *testing.T) {
 		t.Fatal("invalid duration accepted")
 	}
 }
+
+// TestClosedTopic 只有明确重开才能恢复已收敛话题。
+func TestClosedTopic(t *testing.T) {
+	dir := t.TempDir()
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := t.Context()
+	if err = db.UpsertThread(ctx, store.ThreadMapping{FeishuThreadID: "closed", ChatID: "g", RootMessageID: "root", Status: store.StatusDone, ConsecutiveBotTurns: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.ResetTurns(ctx, "closed"); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.SetPaused(ctx, "closed", false); err == nil {
+		t.Fatal("暂停接口不应重新打开已收敛话题")
+	}
+	got, err := db.GetThread(ctx, "closed")
+	if err != nil || got.Status != store.StatusDone || got.ConsecutiveBotTurns != 0 {
+		t.Fatal(got, err)
+	}
+	if err = db.SetDone(ctx, "closed", false); err != nil {
+		t.Fatal(err)
+	}
+	got, err = db.GetThread(ctx, "closed")
+	if err != nil || got.Status != store.StatusActive {
+		t.Fatal(got, err)
+	}
+}
+
+// TestInboxReopenAndRollback 直接在去重提交后关库，不启动工作队列。重开后只允许一次完整领取。
+func TestInboxReopenAndRollback(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := store.ProcessedMessage{MessageID: "one", FeishuThreadID: "topic", SenderType: "app", SenderID: "bot", Pending: "payload"}
+	if fresh, err := db.MarkProcessed(ctx, in); err != nil || !fresh {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if fresh, err := db.MarkProcessed(ctx, in); err != nil || fresh {
+		t.Fatal("重推未去重", err)
+	}
+	topic := store.ThreadMapping{FeishuThreadID: "topic", ChatID: "group", RootMessageID: "root"}
+	msg := store.TopicMessage{FeishuThreadID: "topic", FeishuMsgID: "one", Role: "invalid"}
+	// 最后一步写消息失败时，领取与话题创建必须一起回滚。
+	if db.StartInbox(ctx, topic, msg) == nil {
+		t.Fatal("无效角色应导致回滚")
+	}
+	if _, err = db.GetThread(ctx, "topic"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal(err)
+	}
+	rows, err := db.ListInbox(ctx)
+	if err != nil || len(rows) != 1 || rows[0].Pending != "payload" {
+		t.Fatal(rows, err)
+	}
+	msg.Role = store.RolePeerAI
+	if err = db.StartInbox(ctx, topic, msg); err != nil {
+		t.Fatal(err)
+	}
+	if db.StartInbox(ctx, topic, msg) == nil {
+		t.Fatal("已领取的任务不能重复执行")
+	}
+	if rows, err = db.ListInbox(ctx); err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+}

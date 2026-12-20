@@ -398,3 +398,25 @@ func TestHumanInterjectionWithoutMention(t *testing.T) {
 		t.Fatal("human interjection did not reset or triggered extra turn")
 	}
 }
+
+// TestLateThreadID 飞书首次回复后才分配话题 ID，后续提问必须沿用根消息的队列和记录。
+func TestLateThreadID(t *testing.T) {
+	b, _, db := fixture(t, bridge.Options{Runner: safeRunner(), Messenger: &fakeMessenger{}, ApproveReply: approve})
+	first := event("om_root", "", "user")
+	first.RootMessageID = first.MessageID
+	handle(t, b, first, bridge.Accepted)
+	idle(t, b)
+	follow := event("om_follow", "omt_new", "user")
+	follow.RootMessageID = first.MessageID
+	handle(t, b, follow, bridge.Accepted)
+	idle(t, b)
+	if _, err := db.GetThread(t.Context(), follow.ThreadID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("追问被拆为新话题")
+	}
+	if len(messages(t, db, first.MessageID)) != 4 {
+		t.Fatal("根话题未保留两轮问答")
+	}
+	follow.ChatID = "other-group"
+	follow.MessageID = "om_other"
+	handle(t, b, follow, bridge.IgnoredInvalid)
+}

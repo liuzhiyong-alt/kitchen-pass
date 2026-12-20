@@ -45,8 +45,7 @@ func (a *API) changeConfig(w http.ResponseWriter, r *http.Request, change func(*
 func (a *API) ToggleListening(ctx context.Context) error {
 	_, _, err := a.applyConfig(ctx, func(c *config.Config) error {
 		if c.Mode == config.ModeMCPOnly {
-			c.Mode = config.ModeFull
-			c.Listening = true
+			return errors.New("仅发起模式不支持监听")
 		} else {
 			c.Listening = !c.Listening
 		}
@@ -70,6 +69,9 @@ func (a *API) listen(w http.ResponseWriter, r *http.Request) {
 			c.Mode = *patch.Mode
 		}
 		if patch.Listening != nil {
+			if c.Mode == config.ModeMCPOnly && *patch.Listening {
+				return errors.New("仅发起模式不支持监听")
+			}
 			c.Listening = *patch.Listening
 		}
 		return nil
@@ -125,13 +127,16 @@ func (a *API) mcpConfig(w http.ResponseWriter, r *http.Request) {
 
 // feishu 返回脱敏配置。密钥字段始终不进入 HTTP 响应。
 func (a *API) feishu(w http.ResponseWriter, r *http.Request) {
-	c := a.Config.Snapshot().Feishu
+	cfg := a.Config.Snapshot()
+	c := cfg.Feishu
 	s := a.Config.Secrets()
 	JSON(w, 200, struct {
 		config.FeishuConfig
-		AppID     string `json:"app_id"`
-		HasSecret bool   `json:"has_secret"`
-	}{c, s.AppID, s.AppSecret != ""})
+		Trusted   []config.Trust `json:"trusted"`
+		AppID     string         `json:"app_id"`
+		Revision  string         `json:"team_revision"`
+		HasSecret bool           `json:"has_secret"`
+	}{c, cfg.Trusted, s.AppID, teamRevision(c), s.AppSecret != ""})
 }
 
 // credentials 更新个人应用凭证；更换应用时必须重新输入对应密钥。
@@ -150,16 +155,16 @@ func (a *API) credentials(w http.ResponseWriter, r *http.Request) {
 	s := a.Config.Secrets()
 	old := s
 	if body.AppID != old.AppID {
-		if body.AppSecret == nil || *body.AppSecret == "" {
+		if body.AppSecret == nil || strings.TrimSpace(*body.AppSecret) == "" {
 			fail(w, 400, "更换应用时需要填写 App Secret")
 			return
 		}
-		s = config.Secrets{AppID: body.AppID}
+		s = config.Secrets{AppID: body.AppID, T3Token: old.T3Token, T3ExpiresAt: old.T3ExpiresAt, T3Origin: old.T3Origin}
 	}
-	if body.AppSecret != nil {
+	if body.AppSecret != nil && strings.TrimSpace(*body.AppSecret) != "" {
 		s.AppSecret = *body.AppSecret
 	}
-	if s.AppSecret == "" {
+	if strings.TrimSpace(s.AppSecret) == "" {
 		fail(w, 400, "App Secret 不能为空")
 		return
 	}
@@ -171,6 +176,12 @@ func (a *API) credentials(w http.ResponseWriter, r *http.Request) {
 		c.Feishu.BotName = body.BotName
 		if old.AppID != s.AppID {
 			c.Feishu.BotOpenID = ""
+			// 首次绑定保留本机草稿，真正换应用时不得沿用旧目标。
+			c.Processing.Enabled = false
+			if old.AppID != "" {
+				c.Processing = config.Processing{Strategy: "topic", Workspace: "root"}
+				c.Guard.SystemPrompt = config.DefaultSystemPrompt
+			}
 		}
 		return nil
 	}); err != nil {
@@ -188,7 +199,7 @@ func (a *API) credentials(w http.ResponseWriter, r *http.Request) {
 func (a *API) testFeishu(w http.ResponseWriter, r *http.Request) {
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
-	a.run(w, r, a.Ops.FeishuTest, "status.changed")
+	a.feishuOperation(w, r, a.Ops.FeishuTest)
 }
 
 // group 修改已发现协作群的白名单开关。
@@ -213,21 +224,47 @@ func (a *API) group(w http.ResponseWriter, r *http.Request) {
 
 // team 新增或编辑一个团队成员，不允许空名称或未知成员 ID。
 func (a *API) team(w http.ResponseWriter, r *http.Request) {
-	var member config.Colleague
-	if Decode(w, r, &member) != nil || strings.TrimSpace(member.Name) == "" {
+	var body struct {
+		config.Colleague
+		PairID   string `json:"pair_id"`
+		Revision string `json:"team_revision"`
+	}
+	if Decode(w, r, &body) != nil || strings.TrimSpace(body.Name) == "" {
 		fail(w, 400, "无效团队成员")
 		return
 	}
 	a.changeConfig(w, r, func(c *config.Config) error {
+		member := body.Colleague
+		if body.Revision != "" && body.Revision != teamRevision(c.Feishu) {
+			return errors.New("团队已更新，请重新打开成员资料")
+		}
+		if body.PairID != "" {
+			if body.Revision == "" || member.UserOpenID == "" || member.BotOpenID == "" {
+				return errors.New("请核对用户和机器人身份")
+			}
+			// 只合并用户亲自选中的、尚未配对的同步记录。
+			found := false
+			for i, m := range c.Feishu.Colleagues {
+				if m.ID != body.PairID || m.ID == member.ID || m.UserOpenID != "" || m.BotOpenID != member.BotOpenID || len(m.Aliases) > 0 {
+					continue
+				}
+				c.Feishu.Colleagues = append(c.Feishu.Colleagues[:i], c.Feishu.Colleagues[i+1:]...)
+				found = true
+				break
+			}
+			if !found {
+				return errors.New("该机器人不可合并，请刷新后核对")
+			}
+		}
 		if member.ID == "" {
 			member.ID = memberID()
 			c.Feishu.Colleagues = append(c.Feishu.Colleagues, member)
-			return nil
+			return checkIdentities(c.Feishu.Colleagues)
 		}
 		for i := range c.Feishu.Colleagues {
 			if c.Feishu.Colleagues[i].ID == member.ID {
 				c.Feishu.Colleagues[i] = member
-				return nil
+				return checkIdentities(c.Feishu.Colleagues)
 			}
 		}
 		return errors.New("未找到团队成员")
@@ -251,7 +288,7 @@ func (a *API) deleteTeam(w http.ResponseWriter, r *http.Request) {
 func (a *API) syncTeam(w http.ResponseWriter, r *http.Request) {
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
-	a.run(w, r, a.Ops.TeamSync, "status.changed")
+	a.feishuOperation(w, r, a.Ops.TeamSync)
 }
 
 // exportTeam 只导出团队配置的公开结构。
@@ -267,12 +304,21 @@ func (a *API) exportTeam(w http.ResponseWriter, r *http.Request) {
 
 // importTeam 仅接受脱敏团队结构，其他字段被拒绝。
 func (a *API) importTeam(w http.ResponseWriter, r *http.Request) {
-	var team config.TeamConfig
+	var team struct {
+		config.TeamConfig
+		Revision string `json:"team_revision"`
+	}
 	if Decode(w, r, &team) != nil || team.AllowedGroups == nil || team.Colleagues == nil {
 		fail(w, 400, "无效团队配置")
 		return
 	}
 	a.changeConfig(w, r, func(c *config.Config) error {
+		if team.Revision != "" && team.Revision != teamRevision(c.Feishu) {
+			return errors.New("团队配置已变化，请重新导入预览")
+		}
+		if err := checkIdentities(team.Colleagues); err != nil {
+			return err
+		}
 		c.Feishu.AllowedGroups = team.AllowedGroups
 		c.Feishu.Colleagues = team.Colleagues
 		return nil

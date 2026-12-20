@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -188,5 +189,57 @@ func TestVersions(t *testing.T) {
 		if got := newerVersion(tc.next, tc.current); got != tc.newer {
 			t.Errorf("%s > %s = %v", tc.next, tc.current, got)
 		}
+	}
+}
+
+// TestDownloadRetryAndReconfirm 通过本机 TLS 服务验证校验失败后可以重试，刷新候选后必须重新确认。
+func TestDownloadRetryAndReconfirm(t *testing.T) {
+	t.Setenv("KITCHEN_PASS_UPDATE_FEED", "")
+	exe := fixtureExecutable(t)
+	payload := []byte("verified")
+	var broken atomic.Bool
+	broken.Store(true)
+	var server *httptest.Server
+	server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/feed":
+			asset := Asset{URL: server.URL + "/package", Size: int64(len(payload)), SHA256: fmt.Sprintf("%x", sha256.Sum256(payload))}
+			_ = json.NewEncoder(w).Encode(Release{Version: "0.2.0", URL: server.URL + "/release", Assets: map[string]Asset{platformAsset(runtime.GOOS, runtime.GOARCH): asset}})
+		case "/package":
+			if broken.Load() {
+				_, _ = w.Write([]byte("tampered"))
+				return
+			}
+			_, _ = w.Write(payload)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	m, err := NewManager(Options{Version: "0.1.0", DataDir: t.TempDir(), Executable: exe, Config: Config{CustomFeedURL: server.URL + "/feed"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.transport = func() http.RoundTripper { return server.Client().Transport }
+	if err = m.Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = m.Download(t.Context()); err == nil || m.Status().State != "error" || !strings.Contains(m.Status().Error, "SHA-256") {
+		t.Fatalf("损坏更新未被拒绝：%v %+v", err, m.Status())
+	}
+	broken.Store(false)
+	if err = m.Download(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	confirmed := m.Status()
+	if confirmed.State != "ready" {
+		t.Fatal(confirmed)
+	}
+	// 确认期间用户重新检查了同一版本，旧确认不能复用。
+	if err = m.Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = m.ApplyApproved(t.Context(), confirmed, func() error { t.Fatal("不应启动另一候选"); return nil }); err == nil || m.Status().State != "ready" {
+		t.Fatalf("未保留更新供重新确认：%v %+v", err, m.Status())
 	}
 }

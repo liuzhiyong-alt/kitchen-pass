@@ -22,3 +22,14 @@ ts	phase	decision	why	evidence	result
 2026-12-09T16:01:30+08:00	native-fix	Windows 改用 Win32 数值返回，默认拒绝；取消保留互斥至窗口关闭	修复依赖回调契约，不允许请求超时后错误批准或重复弹窗	internal/desktop/confirm_windows.go; internal/desktop/smoke/confirm_windows.go; docs/evidence/native-confirm-results.txt	VERIFIED: 真实测试窗口 Yes/No/默认焦点/取消全部通过；Mac 原生待验证
 2026-12-09T16:01:30+08:00	final-regression	修复后重跑全仓与发布构建烟测，生成最终 Windows 二进制	实际验证修复没有破坏其他模块	docs/evidence/test-results.txt; dist/kitchen-pass-windows-amd64.exe	VERIFIED: Go 13 package; vet; Node 3; MCP/UI 离线烟测及退出 0
 2026-12-09T16:05:55+08:00	final-review	Gemini 4 Neon High 对 7f337e3 复核原生确认阻断，并独立复跑真实 Win32 测试	确认修复后不会再次发生 Windows 挂起，保留 Mac 静态风险	docs/ACCEPTANCE.md#最终复核补充; docs/evidence/native-confirm-results.txt	VERIFIED: Windows 阻断关闭；Mac INCONCLUSIVE
+2026-12-19T23:53:03+0800	frame	采用 A 中性灰与 T3 原生执行授权	保留现有配置、话题和逐条外发确认	docs/IMPLEMENTATION.md	Go 基线通过
+2026-12-20T00:09:38+08:00	native	使用 T3 原生授权与会话工具	四种策略只需要一套配置和既有话题映射	internal/app/processing_test.go	隔离 T3 六轮桥接回显通过，未向飞书发送
+2026-12-20T00:09:38+08:00	review	保留首次绑定草稿，防止已收敛话题被重置打开	首次配置不应丢失，重置轮次不触发运行	internal/gui/processing_test.go,internal/store/store_test.go	回归通过
+2026-12-20T00:09:38+08:00	verify	按等待回复、处理中和待 T3 确认验证真实状态	旧测试把重置误当作开始执行	docs/ACCEPTANCE.md#native-a	Go race、vet、39 项浏览器与构建测试、双端构建及 macOS 离线启动通过，飞书待联调
+2026-12-20T10:40:03+08:00	review	固定会话出队复核授权，草稿和续取标记原子交接	避免撤权后派发和审批中退出丢失结果	internal/bridge/recovery_test.go	通过
+2026-12-20T10:40:03+08:00	verify	复用原 T3 轮次，限时重连只读	审批、重启和断网都不能重复执行	docs/ACCEPTANCE.md#native-a	真实 T3 通过，飞书令牌返回 10003
+2026-12-20T15:32:13+08:00	verify	真实飞书鉴权和长连接通过，修正群机器人接口及成员授权提示	区分个人和应用权限，保留群禁用状态	docs/ACCEPTANCE.md#local-integration	应用读取成员返回 99991672，常用 T3 待授权，未外发
+2026-12-20T16:01:25+08:00	verify	常用 T3 配对、授权管理及飞书真实两轮收发通过	飞书首次回复后才分配话题 ID，沿用根消息队列避免拆分	docs/ACCEPTANCE.md#local-integration	同一话题两条应用回复回查通过，已关闭测试群和自动处理
+2026-12-20T16:45:35+08:00	verify	双机真实话题回查及两端各三轮只读排障通过	普通群根消息映射与重审倒计时，送达未知先核对原话题	docs/ACCEPTANCE.md#dual-host	Windows 过期后经 MCP 重新申请发送，两端各一次，测试群和自动处理已关闭
+2026-12-20T17:06:14+08:00	verify	双机真实讨论5条消息，双方各自首轮确认后自动追问和总结	原话题与原机器人临时授权，入站持久化，未知交接不重复提交	docs/ACCEPTANCE.md#discussion	两端MCP回查一致，未提及的结论需主动读，已收回授权并恢复配置
+2026-12-20T17:33:50+08:00	verify	按群信任对端并按发起目标回收反馈	真人补充和话题资料只作参考，终止反馈不触发任务	docs/ACCEPTANCE.md#materials	双端真实资料讨论及 MCP 澄清问题通过，测试信任已撤销

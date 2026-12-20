@@ -4,33 +4,34 @@
    字号基准 13px/1.4 · 列表副文 11.5px · 行高 40px · 圆角 14/12/11/10/7/6px
    ========================================================================== */
 :root {
-  --bg: #f4f4f6;
+  --side: #ebebeb; --edge: #808080; --focus: #0066ce;
+  --bg: #f5f5f5;
   --card: #ffffff;
-  --card-2: #f9f9fb;
-  --pill: #f1f1f4;
-  --pill-hover: #e9e9ee;
-  --seg-track: #e6e6eb;
+  --card-2: #f9f9f9;
+  --pill: #f1f1f1;
+  --pill-hover: #e9e9e9;
+  --seg-track: #e6e6e6;
   --seg-thumb: #ffffff;
   --seg-edge: 0 1px 2px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .08);
 
-  --fg: #1c1c21;
-  --fg-2: #4b4b53;
-  --ctl-fg: #63636b;
-  --muted: #666670; /* 兼顾浅色白底 WCAG AA 4.5:1 可读性 */
-  --faint: #8e8e98;
+  --fg: #202020;
+  --fg-2: #484848;
+  --ctl-fg: #595959;
+  --muted: #575757; /* 兼顾浅色白底 WCAG AA 4.5:1 可读性 */
+  --faint: #676767;
 
-  --line: #e3e3e8;
-  --line-2: #ececf0;
+  --line: #dddddd;
+  --line-2: #ececec;
 
-  --switch-on: #1c1c21;
-  --switch-off: #d5d5dd;
+  --switch-on: #202020;
+  --switch-off: #797979;
   --switch-knob: #ffffff;
 
-  --accent: #4f46e5;
-  --accent-hover: #4338ca;
-  --accent-soft: #eeedfd;
+  --accent: #292929;
+  --accent-hover: #101010;
+  --accent-soft: #eaeaea;
   --accent-fg: #ffffff;
-  --sel: #ecebfb;
+  --sel: #dcdcdc;
 
   --green: #0f7643;
   --green-soft: #e4f6ec;
@@ -55,33 +56,34 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #1a1a1e;
-  --card: #232327;
-  --card-2: #1f1f23;
-  --pill: #2d2d33;
-  --pill-hover: #36363d;
+  --side: #202020; --edge: #909090; --focus: #67aeff;
+  --bg: #181818;
+  --card: #272727;
+  --card-2: #202020;
+  --pill: #333333;
+  --pill-hover: #393939;
   --seg-track: rgba(255, 255, 255, .045);
   --seg-thumb: rgba(255, 255, 255, .15);
   --seg-edge: inset 0 .5px 0 rgba(255, 255, 255, .08), 0 1px 2px rgba(0, 0, 0, .3);
 
-  --fg: #ededf1;
-  --fg-2: #b9b9c1;
-  --ctl-fg: #a1a1aa;
-  --muted: #9c9ca6;
-  --faint: #84848e;
+  --fg: #eeeeee;
+  --fg-2: #c4c4c4;
+  --ctl-fg: #bbbbbb;
+  --muted: #bfbfbf;
+  --faint: #bbbbbb;
 
-  --line: #333339;
-  --line-2: #2c2c32;
+  --line: #414141;
+  --line-2: #343434;
 
-  --switch-on: #ededf1;
-  --switch-off: #3e3e46;
-  --switch-knob: #1a1a1e;
+  --switch-on: #eeeeee;
+  --switch-off: #949494;
+  --switch-knob: #181818;
 
-  --accent: #a5b4fc;
-  --accent-hover: #c7d2fe;
-  --accent-soft: #2b2c47;
-  --accent-fg: #14142a;
-  --sel: #33345a;
+  --accent: #eeeeee;
+  --accent-hover: #ffffff;
+  --accent-soft: #393939;
+  --accent-fg: #181818;
+  --sel: #444444;
 
   --green: #6fd99b;
   --green-soft: #1e3a2b;
@@ -125,7 +127,7 @@ body {
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 code { font: 400 11.5px var(--code); font-variant-numeric: tabular-nums; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; appearance: none; text-align: center; }
-button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .num { font-variant-numeric: tabular-nums; }
 [hidden] { display: none !important; }
 
@@ -139,7 +141,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
   flex: none;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background: var(--side);
   border-right: .5px solid var(--line);
   transition: width .24s var(--ease-out), opacity .18s var(--ease);
   overflow: hidden;
@@ -198,7 +200,7 @@ body.side-nav .topbar .brand { display: none; }
   transition: color .16s var(--ease), background .14s var(--ease);
 }
 .side-item:hover:not(.on) { background: var(--pill); color: var(--fg); }
-.side-item.on { background: var(--card); color: var(--fg); box-shadow: var(--seg-edge); font-weight: 500; }
+.side-item.on { background: var(--sel); color: var(--fg); font-weight: 500; }
 .side-item svg.nav-ic { width: 15px; height: 15px; flex: none; color: var(--muted); transition: color .16s; }
 .side-item.on svg.nav-ic { color: var(--fg); }
 
@@ -371,6 +373,7 @@ body:not(.side-nav) .seg-nav { position: relative; left: auto; top: auto; transf
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .row .end { display: flex; align-items: center; gap: 7px; flex: none; }
+#approvalList .end { flex-wrap: wrap; }
 
 .field {
   display: inline-flex; align-items: center; gap: 5px;
@@ -434,6 +437,7 @@ body:not(.side-nav) .seg-nav { position: relative; left: auto; top: auto; transf
 .st { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
 .st.green { color: var(--green); }
 .st.amber { color: var(--amber); }
+.st.red { color: var(--red); }
 .st.accent { color: var(--accent); }
 .st.muted { color: var(--muted); }
 
@@ -474,9 +478,10 @@ body:not(.side-nav) .seg-nav { position: relative; left: auto; top: auto; transf
 #teamTableWrap .qt { table-layout: fixed; }
 #teamTableWrap th:nth-child(1) { width: 19%; }
 #teamTableWrap th:nth-child(2) { width: 17%; }
-#teamTableWrap th:nth-child(5) { width: 112px; }
+#teamTableWrap th:last-child { width: 112px; }
 #teamTableWrap td { overflow-wrap: anywhere; }
-#teamTableWrap td:nth-child(3), #teamTableWrap td:nth-child(4) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#teamTableWrap details { white-space: normal; user-select: text; }
+#teamTableWrap summary { cursor: pointer; }
 #teamTableWrap td:last-child { white-space: nowrap; padding-inline: 6px; }
 #teamTableWrap td:last-child button { padding-inline: 5px; }
 
@@ -565,7 +570,7 @@ body:not(.side-nav) .seg-nav { position: relative; left: auto; top: auto; transf
   border-radius: 7px; border: 1px solid var(--line); background: var(--card);
   color: var(--fg); font-size: 12.5px; transition: border-color .12s;
 }
-.inp:focus { border-color: var(--accent); outline: none; }
+.inp:focus { border-color: var(--focus); outline: 1px solid var(--focus); }
 .inp.mono { font-family: var(--code); font-size: 11.5px; }
 textarea.inp { height: auto; min-height: 76px; padding: 7px 9px; line-height: 1.5; resize: vertical; }
 
@@ -600,7 +605,7 @@ textarea.inp { height: auto; min-height: 76px; padding: 7px 9px; line-height: 1.
   height: 26px; width: 190px; padding: 0 9px; border-radius: 7px;
   border: 1px solid var(--line); background: var(--card); font-size: 12px; color: var(--fg);
 }
-.search-sm:focus { border-color: var(--accent); outline: none; }
+.search-sm:focus { border-color: var(--focus); outline: 1px solid var(--focus); }
 
 .tray-pop {
   position: fixed; top: 48px; right: 12px; width: 312px; z-index: 45;
@@ -634,3 +639,29 @@ body.side-nav #settingsSectionLabel { display: none; }
 :root[data-theme="dark"] { color-scheme: dark; }
 #mcpLogs .green { color: var(--green); }
 #mcpLogs .amber { color: var(--amber); }
+
+/* 控件边界与卡片分隔线独立，以免整体变重。 */
+.inp, .field, .search-sm, .pop-btn:not(.primary) { border: 1px solid var(--edge); }
+.inp[aria-invalid="true"] { border-color: var(--red); }
+#fmTestHint.error { color: var(--red); }
+#feishuAppRow .sub, #approvalList .msg-b, #approvalList .name {
+  white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible;
+}
+#approvalList .name { flex-wrap: wrap; }
+#approvalList .msg-b { max-height: 180px; overflow: auto; margin: 8px 0; }
+#approvalList .row { padding-block: 12px; }
+#groupSearch { width: min(44%, 200px); }
+#groupList code, #feishuAppRow code { user-select: text; }
+.secret-line { display: flex; gap: 6px; }
+.secret-line input { min-width: 0; }
+.secret-line button { flex: none; }
+
+#quickStart summary { cursor: pointer; padding: 10px 13px; font-weight: 500; }
+#quickStart .row { border-top: 1px solid var(--line-2); }
+#quickStart summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+
+/* 需要操作的异常始终排在服务列表前，详情按需展开。 */
+#actionNotice, #groupNotice { margin: 8px 0; color: var(--amber); overflow-wrap: anywhere; }
+.mcp-help { margin-top: 12px; color: var(--muted); line-height: 1.6; }
+.mcp-help summary { color: var(--fg); cursor: pointer; }
+.mcp-help p { margin: 5px 0; }

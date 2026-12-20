@@ -7,10 +7,15 @@ import (
 	"strings"
 )
 
-const threadColumns = "feishu_thread_id, chat_id, chat_name, root_message_id, topic_title, participants_summary, t3_thread_id, consecutive_bot_turns, last_duration_ms, status, created_at, updated_at"
+const threadColumns = "feishu_thread_id, chat_id, chat_name, root_message_id, topic_title, participants_summary, t3_thread_id, t3_binding, t3_run_id, t3_pending, consecutive_bot_turns, last_duration_ms, status, created_at, updated_at"
 
 // UpsertThread 写入完整话题状态，更新时保留最初创建时间。
 func (s *Store) UpsertThread(ctx context.Context, t ThreadMapping) error {
+	return upsertThread(ctx, s.db, t)
+}
+
+// upsertThread 在独立写入和收件事务之间复用相同的校验与写入。
+func upsertThread(ctx context.Context, db inboxWriter, t ThreadMapping) error {
 	if t.FeishuThreadID == "" || t.ChatID == "" || t.RootMessageID == "" {
 		return fmt.Errorf("话题、群和根消息 ID 不能为空")
 	}
@@ -22,12 +27,12 @@ func (s *Store) UpsertThread(ctx context.Context, t ThreadMapping) error {
 	}
 	t.CreatedAt = timestamp(t.CreatedAt)
 	t.UpdatedAt = timestamp(t.UpdatedAt)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO thread_mappings (`+threadColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := db.ExecContext(ctx, `INSERT INTO thread_mappings (`+threadColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
  ON CONFLICT(feishu_thread_id) DO UPDATE SET chat_id=excluded.chat_id, chat_name=excluded.chat_name,
  root_message_id=excluded.root_message_id, topic_title=excluded.topic_title, participants_summary=excluded.participants_summary,
- t3_thread_id=excluded.t3_thread_id, consecutive_bot_turns=excluded.consecutive_bot_turns,
+ t3_thread_id=excluded.t3_thread_id,t3_binding=excluded.t3_binding,t3_run_id=excluded.t3_run_id,t3_pending=excluded.t3_pending, consecutive_bot_turns=excluded.consecutive_bot_turns,
  last_duration_ms=excluded.last_duration_ms, status=excluded.status, updated_at=excluded.updated_at`,
-		t.FeishuThreadID, t.ChatID, t.ChatName, t.RootMessageID, t.TopicTitle, t.ParticipantsSummary, t.T3ThreadID,
+		t.FeishuThreadID, t.ChatID, t.ChatName, t.RootMessageID, t.TopicTitle, t.ParticipantsSummary, t.T3ThreadID, t.T3Binding, t.T3RunID, t.T3Pending,
 		t.ConsecutiveBotTurns, t.LastDurationMS, t.Status, t.CreatedAt, t.UpdatedAt)
 	return err
 }
@@ -116,9 +121,9 @@ func (s *Store) ListThreads(ctx context.Context, f TopicFilter) ([]ThreadMapping
 	return result, rows.Err()
 }
 
-// ResetTurns 将 Bot 轮次归零并恢复话题 active 状态。
+// ResetTurns 归零 Bot 轮次，已收敛话题需要显式重开。
 func (s *Store) ResetTurns(ctx context.Context, id string) error {
-	return updateThread(s.db.ExecContext(ctx, "UPDATE thread_mappings SET consecutive_bot_turns=0, status=?, updated_at=? WHERE feishu_thread_id=?", StatusActive, timestamp(0), id))
+	return updateThread(s.db.ExecContext(ctx, "UPDATE thread_mappings SET consecutive_bot_turns=0, status=CASE WHEN status='done' THEN status ELSE ? END, updated_at=? WHERE feishu_thread_id=?", StatusActive, timestamp(0), id))
 }
 
 // SetPaused 显式设置或解除话题暂停，避免 HTTP 请求重试导致反复切换。
@@ -127,7 +132,7 @@ func (s *Store) SetPaused(ctx context.Context, id string, paused bool) error {
 	if paused {
 		status = StatusPaused
 	}
-	return updateThread(s.db.ExecContext(ctx, "UPDATE thread_mappings SET status=?, updated_at=? WHERE feishu_thread_id=?", status, timestamp(0), id))
+	return updateThread(s.db.ExecContext(ctx, "UPDATE thread_mappings SET status=?, updated_at=? WHERE feishu_thread_id=? AND status<>?", status, timestamp(0), id, StatusDone))
 }
 
 // updateThread 将未匹配到话题的更新统一转换成 ErrNotFound。
@@ -149,6 +154,43 @@ func updateThread(result sql.Result, err error) error {
 func scanThread(row interface{ Scan(...any) error }) (ThreadMapping, error) {
 	var t ThreadMapping
 	err := row.Scan(&t.FeishuThreadID, &t.ChatID, &t.ChatName, &t.RootMessageID, &t.TopicTitle, &t.ParticipantsSummary,
-		&t.T3ThreadID, &t.ConsecutiveBotTurns, &t.LastDurationMS, &t.Status, &t.CreatedAt, &t.UpdatedAt)
+		&t.T3ThreadID, &t.T3Binding, &t.T3RunID, &t.T3Pending, &t.ConsecutiveBotTurns, &t.LastDurationMS, &t.Status, &t.CreatedAt, &t.UpdatedAt)
 	return t, err
+}
+
+// SetDone 仅在人工收敛与重开时切换状态，保留轮次与本地会话关联。
+func (s *Store) SetDone(ctx context.Context, id string, done bool) error {
+	status := StatusActive
+	if done {
+		status = StatusDone
+	}
+	return updateThread(s.db.ExecContext(ctx, "UPDATE thread_mappings SET status=?, updated_at=? WHERE feishu_thread_id=?", status, timestamp(0), id))
+}
+
+// SavePendingDraft 将本轮的恢复标记原子替换为草稿，审批期间退出仍能找回内容。
+func (s *Store) SavePendingDraft(ctx context.Context, id, runID, name, content string) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	// 只有原轮仍可处理时才写入，避免覆盖暂停、收敛和其他轮次。
+	err = updateThread(tx.ExecContext(ctx, `UPDATE thread_mappings SET t3_pending='',status=? WHERE feishu_thread_id=? AND t3_run_id=? AND t3_pending<>'' AND status IN (?,?)`, StatusActive, id, runID, StatusActive, StatusT3Waiting))
+	if err != nil {
+		return 0, err
+	}
+	row, err := tx.ExecContext(ctx, `INSERT INTO topic_messages(feishu_thread_id,role,sender_name,content,created_at) VALUES(?,?,?,?,?)`, id, RoleSelfAI, name, "[未发送] "+content, timestamp(0))
+	if err != nil {
+		return 0, err
+	}
+	key, err := row.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	return key, tx.Commit()
+}
+
+// MarkDraftSent 仅用平台回执更新对应的本地草稿，不产生重复的回复记录。
+func (s *Store) MarkDraftSent(ctx context.Context, id string, key int64, messageID, content string) error {
+	return updateThread(s.db.ExecContext(ctx, `UPDATE topic_messages SET feishu_msg_id=?,content=? WHERE id=? AND feishu_thread_id=? AND role=? AND feishu_msg_id='' AND content=?`, messageID, content, key, id, RoleSelfAI, "[未发送] "+content))
 }

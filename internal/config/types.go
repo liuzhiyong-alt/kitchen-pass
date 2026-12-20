@@ -4,20 +4,23 @@ package config
 const (
 	ModeFull            = "full"
 	ModeMCPOnly         = "mcp-only"
-	DefaultSystemPrompt = "你正在参与飞书团队协作，只允许本机只读查证。不得修改代码、文件、数据库或外部系统，不执行发布或跨设备任务；需要变更或存在不确定性时，请说明证据并交由双方人类拍板。"
+	DefaultSystemPrompt = "请结合当前问题和可查证的上下文，给出适合回复到原话题的结论。信息不足时说明需要补充的内容。"
+	legacySystemPrompt  = "你正在参与飞书团队协作，只允许本机只读查证。不得修改代码、文件、数据库或外部系统，不执行发布或跨设备任务；需要变更或存在不确定性时，请说明证据并交由双方人类拍板。"
 )
 
 // Config 是 config.json 的持久化结构，不包含密钥。
 type Config struct {
-	Version   int          `json:"version"`
-	Mode      string       `json:"mode"`
-	Listening bool         `json:"listening"`
-	MCP       MCPConfig    `json:"mcp"`
-	Feishu    FeishuConfig `json:"feishu"`
-	Runner    RunnerConfig `json:"runner"`
-	Guard     GuardConfig  `json:"guard"`
-	UI        UIConfig     `json:"ui"`
-	Update    UpdateConfig `json:"update"`
+	Trusted    []Trust      `json:"trusted,omitempty"`
+	Version    int          `json:"version"`
+	Mode       string       `json:"mode"`
+	Listening  bool         `json:"listening"`
+	MCP        MCPConfig    `json:"mcp"`
+	Feishu     FeishuConfig `json:"feishu"`
+	Processing Processing   `json:"processing"`
+	Runner     RunnerConfig `json:"runner"`
+	Guard      GuardConfig  `json:"guard"`
+	UI         UIConfig     `json:"ui"`
+	Update     UpdateConfig `json:"update"`
 }
 
 // MCPConfig 是本地 MCP 服务的监听配置。
@@ -87,6 +90,9 @@ type UpdateConfig struct {
 // Secrets 仅写入 secrets.json，不能参与团队配置导出。
 type Secrets struct {
 	AppID           string `json:"app_id"`
+	T3ExpiresAt     int64  `json:"t3_expires_at,omitempty"`
+	T3Token         string `json:"t3_token,omitempty"`
+	T3Origin        string `json:"t3_origin,omitempty"`
 	AppSecret       string `json:"app_secret"`
 	UserAccessToken string `json:"user_access_token,omitempty"`
 	RefreshToken    string `json:"refresh_token,omitempty"`
@@ -101,7 +107,7 @@ type TeamConfig struct {
 // Default 返回首次启动时的配置值。
 func Default() Config {
 	return Config{
-		Version: 1, Mode: ModeFull, Listening: true,
+		Processing: Processing{Strategy: "topic", Workspace: "root"}, Version: 1, Mode: ModeFull, Listening: true,
 		MCP:    MCPConfig{Bind: "127.0.0.1", Port: 18900},
 		Feishu: FeishuConfig{AllowedGroups: []GroupEntry{}, Colleagues: []Colleague{}},
 		Runner: RunnerConfig{Type: "t3-code"},

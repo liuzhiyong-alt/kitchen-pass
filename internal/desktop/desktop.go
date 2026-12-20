@@ -13,6 +13,7 @@ var ErrUnsupported = errors.New("当前构建不支持 Wails 桌面模式")
 
 // Hooks 是桌面层与主进程的接缝。回调可能在后台线程调用，应保证并发安全。
 type Hooks struct {
+	WindowFile    string        // 当前用户的窗口布局文件，留空不记忆
 	Show          func()        // 窗口被呼出后的可选通知
 	PauseOrResume func()        // 切换业务监听状态
 	CopyMCP       func() string // 返回当前 MCP 地址；桌面层负责写剪贴板
@@ -24,6 +25,7 @@ type Hooks struct {
 
 // Status 驱动托盘状态摘要、图标及暂停/恢复文案。
 type Status struct {
+	MCPOnly   bool
 	Listening bool
 	Connected bool
 	Summary   string
@@ -77,6 +79,8 @@ func (h Hooks) currentStatus() Status {
 	s := h.Status()
 	if s.Summary == "" {
 		switch {
+		case s.MCPOnly:
+			s.Summary = "仅发起模式"
 		case !s.Listening:
 			s.Summary = "已暂停监听"
 		case s.Connected:
@@ -93,6 +97,9 @@ func (h Hooks) currentStatus() Status {
 
 // pauseLabel 返回与当前监听状态对应的操作文案。
 func (s Status) pauseLabel() string {
+	if s.MCPOnly {
+		return "仅发起模式不监听"
+	}
 	if s.Listening {
 		return "暂停监听"
 	}

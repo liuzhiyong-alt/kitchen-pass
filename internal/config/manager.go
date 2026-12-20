@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sync"
 
@@ -29,6 +30,9 @@ func Open(dir string) (*Manager, error) {
 	m := &Manager{dir: dir, config: Default()}
 	if err := loadJSON(filepath.Join(dir, "config.json"), &m.config, 0644); err != nil {
 		return nil, err
+	}
+	if m.config.Guard.SystemPrompt == legacySystemPrompt {
+		m.config.Guard.SystemPrompt = DefaultSystemPrompt
 	}
 	if err := m.config.validate(); err != nil {
 		return nil, err
@@ -60,6 +64,10 @@ func (m *Manager) Update(change func(*Config) error) error {
 	next := cloneConfig(m.config)
 	if err := change(&next); err != nil {
 		return err
+	}
+	// 改绑、停用、修改提示词或团队身份后，历史授权不得复活。
+	if m.config.Processing != next.Processing || m.config.Runner != next.Runner || m.config.Guard != next.Guard || m.config.Listening != next.Listening || m.config.Mode != next.Mode || !reflect.DeepEqual(m.config.Feishu, next.Feishu) {
+		next.Trusted = nil
 	}
 	if err := next.validate(); err != nil {
 		return err
@@ -108,6 +116,7 @@ func (m *Manager) ImportTeam(data []byte) error {
 
 // cloneConfig 复制所有可变切片，隔离配置的不同读写者。
 func cloneConfig(c Config) Config {
+	c.Trusted = slices.Clone(c.Trusted)
 	c.Feishu.AllowedGroups = slices.Clone(c.Feishu.AllowedGroups)
 	c.Feishu.Colleagues = slices.Clone(c.Feishu.Colleagues)
 	// 保证空通讯录也能按数组导出、重新导入。
@@ -146,3 +155,6 @@ func loadJSON(path string, value any, mode os.FileMode) error {
 	}
 	return os.Chmod(path, mode)
 }
+
+// DataDir 返回当前实例实际使用的目录，供卸载前备份与清理指引使用。
+func (m *Manager) DataDir() string { return m.dir }

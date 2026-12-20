@@ -11,6 +11,7 @@ import (
 
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/config"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/mcpserver"
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/runner"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/store"
 )
 
@@ -28,11 +29,24 @@ type Health struct {
 	T3Port          int    `json:"t3_port"`
 	T3Detail        string `json:"t3_detail"`
 	NoiseCount      int64  `json:"noise_count"`
+	Pending         int    `json:"pending"`
+	MCPActive       int    `json:"mcp_active"`
 	Active          int    `json:"active"`
 }
 
 // Operations 将真实外部服务与桌面生命周期连接到 HTTP 接口。
 type Operations struct {
+	ConfirmTrust       func(context.Context, string) bool
+	Discussions        func() any
+	StopDiscussion     func(string)
+	StopTrusted        func(config.Trust)
+	ApproveDiscussion  func(context.Context, string) error
+	ApprovalResults    func() any
+	RetryApproval      func(string) error
+	Running            func() map[string]bool
+	Offline            bool
+	T3                 func() *runner.T3CodeRunner
+	SetDone            func(context.Context, string, bool) error
 	Health             func() Health
 	Recheck            func(context.Context) error
 	FeishuTest         func(context.Context) error
@@ -59,11 +73,14 @@ type API struct {
 	Ops      Operations
 	MCP      http.Handler
 	configMu sync.Mutex
+	login    *t3Login
 }
 
 // Handler 注册正式五页接口、SSE、MCP 与内嵌资源。
 func (a *API) Handler() http.Handler {
 	m := http.NewServeMux()
+	m.HandleFunc("POST /api/topics/{id}/done", a.doneTopic)
+	a.processingRoutes(m)
 	m.Handle("GET /api/events", a.Events)
 	m.HandleFunc("GET /api/overview", a.overview)
 	m.HandleFunc("POST /api/listen", a.listen)
@@ -75,6 +92,7 @@ func (a *API) Handler() http.Handler {
 	m.HandleFunc("GET /api/feishu", a.feishu)
 	m.HandleFunc("PUT /api/feishu/credentials", a.credentials)
 	m.HandleFunc("POST /api/feishu/test", a.testFeishu)
+	m.HandleFunc("PUT /api/feishu/trust", a.trust)
 	m.HandleFunc("PUT /api/feishu/groups/{id}", a.group)
 	m.HandleFunc("POST /api/feishu/team", a.team)
 	m.HandleFunc("DELETE /api/feishu/team/{id}", a.deleteTeam)
@@ -91,8 +109,10 @@ func (a *API) Handler() http.Handler {
 	}
 	m.HandleFunc("POST /api/app/quit", a.quit)
 	m.HandleFunc("POST /api/app/show", a.show)
+	m.HandleFunc("POST /api/discussions/{id}/stop", a.stopDiscussion)
 	m.HandleFunc("GET /api/approvals", a.approvals)
 	m.HandleFunc("POST /api/approvals/{id}", a.approve)
+	m.HandleFunc("POST /api/approvals/{id}/retry", a.retryApproval)
 	if a.MCP != nil {
 		for _, method := range []string{"POST", "GET", "DELETE"} {
 			m.Handle(method+" /mcp", a.MCP)
@@ -131,14 +151,15 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).UnixMilli()
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	today, tomorrow := start.UnixMilli(), start.AddDate(0, 0, 1).UnixMilli()
 	var count, escalated, measured int
 	var sum int64
 	for _, t := range topics {
 		if t.Status == store.StatusEscalated {
 			escalated++
 		}
-		if t.CreatedAt >= today {
+		if t.CreatedAt >= today && t.CreatedAt < tomorrow {
 			count++
 			if t.LastDurationMS > 0 {
 				sum += t.LastDurationMS
@@ -146,9 +167,18 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	var average int64
+	var average *int64
 	if measured > 0 {
-		average = sum / int64(measured)
+		value := sum / int64(measured)
+		average = &value
+	}
+	var discussions any = []any{}
+	if a.Ops.Discussions != nil {
+		discussions = a.Ops.Discussions()
+	}
+	var results any = []any{}
+	if a.Ops.ApprovalResults != nil {
+		results = a.Ops.ApprovalResults()
 	}
 	var approvals any = []any{}
 	if a.Ops.PendingApprovals != nil {
@@ -160,10 +190,12 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) {
 		Listening   bool   `json:"listening"`
 		MCPURL      string `json:"mcp_url"`
 		TopicsToday int    `json:"topics_today"`
-		Average     int64  `json:"average_duration_ms"`
+		Average     *int64 `json:"average_duration_ms"`
 		Escalated   int    `json:"escalated"`
 		Approvals   any    `json:"approvals"`
-	}{h, c.Mode, c.Listening, mcpURL(c.MCP.Port), count, average, escalated, approvals})
+		Results     any    `json:"approval_results"`
+		Discussions any    `json:"discussions"`
+	}{h, c.Mode, c.Listening, mcpURL(c.MCP.Port), count, average, escalated, approvals, results, discussions})
 }
 
 // mcpURL 返回当前本地客户端连接地址。
@@ -197,6 +229,15 @@ func (a *API) topics(w http.ResponseWriter, r *http.Request) {
 	}
 	if result == nil {
 		result = []store.ThreadMapping{}
+	}
+	// 运行中是进程内事实，重启后没有执行者的旧记录一律显示等待。
+	if a.Ops.Running != nil {
+		running := a.Ops.Running()
+		for i, t := range result {
+			if t.Status == store.StatusActive && running[t.FeishuThreadID] {
+				result[i].Status = "running"
+			}
+		}
 	}
 	JSON(w, 200, result)
 }
@@ -319,8 +360,20 @@ func (a *API) quit(w http.ResponseWriter, r *http.Request) {
 	}
 	force := r.URL.Query().Get("force") == "1"
 	drain := r.URL.Query().Get("drain") == "1"
-	if !force && !drain && a.Config.Snapshot().UI.CheckBeforeQuit && a.health().Active > 0 {
+	health := a.health()
+	if !force && !drain && a.Config.Snapshot().UI.CheckBeforeQuit && (health.Active > 0 || health.Pending > 0 || health.MCPActive > 0) {
 		topics, _ := a.Store.ListThreads(r.Context(), store.TopicFilter{Status: store.StatusActive})
+		if a.Ops.Running != nil {
+			running := a.Ops.Running()
+			active := topics[:0]
+			for _, topic := range topics {
+				if running[topic.FeishuThreadID] {
+					topic.Status = "running"
+					active = append(active, topic)
+				}
+			}
+			topics = active
+		}
 		JSON(w, 409, map[string]any{"error": "有协作任务正在处理", "active": topics})
 		return
 	}
@@ -355,3 +408,23 @@ func (a *API) show(w http.ResponseWriter, r *http.Request) {
 
 // memberID 给新成员生成稳定的本地唯一标识。
 func memberID() string { return strconv.FormatInt(time.Now().UnixNano(), 36) }
+
+// doneTopic 接收显式目标状态，避免重复请求反复切换。
+func (a *API) doneTopic(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Done *bool `json:"done"`
+	}
+	if Decode(w, r, &body) != nil || body.Done == nil {
+		fail(w, 400, "缺少话题状态")
+		return
+	}
+	op := a.Ops.SetDone
+	if op == nil {
+		op = a.Store.SetDone
+	}
+	if err := op(r.Context(), r.PathValue("id"), *body.Done); err != nil {
+		fail(w, 409, "无法更新话题")
+		return
+	}
+	a.complete(w, "topic.updated")
+}

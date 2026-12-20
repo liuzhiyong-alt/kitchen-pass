@@ -6,17 +6,17 @@ import (
 	"errors"
 )
 
-// ErrReadOnlyUnavailable 表示后端无法证明执行过程具备强制只读隔离。
-var ErrReadOnlyUnavailable = errors.New("执行后端不具备可验证的只读隔离，已拒绝执行")
+// ErrReadOnlyUnavailable 表示缺少 T3 授权或必填执行参数。
+var ErrReadOnlyUnavailable = errors.New("请先完成 T3 授权和消息处理配置")
 
-// AgentRunner 是协作引擎的执行接缝。实现必须在执行前强制约束权限，而非仅依赖提示词。
+// AgentRunner 是协作引擎的执行接缝。执行权限由目标 T3 实例裁决。
 type AgentRunner interface {
 	Name() string
 	HealthCheck(ctx context.Context) RunnerHealth
 	RunTurn(ctx context.Context, req TurnRequest) (TurnResponse, error)
 }
 
-// RunnerHealth 区分协议连通性和自动执行权限；LinkedEnvironments 为 nil 表示未探测。
+// RunnerHealth 区分协议连通性与工具可用性，实际执行权限由 T3 裁决；LinkedEnvironments 为 nil 表示未探测。
 type RunnerHealth struct {
 	Name               string `json:"name"`
 	Available          bool   `json:"available"`
@@ -31,17 +31,24 @@ type RunnerHealth struct {
 	ExecutionBlocked   string `json:"execution_blocked,omitempty"`
 }
 
-// TurnRequest 保存话题关联和待查证内容；SystemPrompt 仅作为上下文，不是权限机制。
+// TurnRequest 仅发送渲染后的 Prompt，SystemPrompt 保留用于旧接口兼容。
 type TurnRequest struct {
-	ThreadID       string
-	FeishuThreadID string
-	Title          string
-	Prompt         string
-	SystemPrompt   string
+	Images [][]byte
+	// Progress 只在取得执行编号或审批状态发生变化时同步调用。
+	Progress                                        func(TurnResponse, bool) error
+	ProjectID, Workspace, Worktree, Provider, Model string
+	RequestID, RuntimeMode                          string
+	FreshContext                                    bool
+	ThreadID                                        string
+	FeishuThreadID                                  string
+	Title                                           string
+	Prompt                                          string
+	SystemPrompt                                    string
 }
 
 // TurnResponse 保存受约束后端返回的线程标识和回复内容。
 type TurnResponse struct {
+	RunID    string
 	ThreadID string
 	Content  string
 }

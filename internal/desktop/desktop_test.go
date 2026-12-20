@@ -14,6 +14,7 @@ func TestStatus(t *testing.T) {
 		summary, label string
 	}{
 		{Status{}, "已暂停监听", "恢复监听"},
+		{Status{MCPOnly: true}, "仅发起模式", "仅发起模式不监听"},
 		{Status{Listening: true}, "飞书连接异常", "暂停监听"},
 		{Status{Listening: true, Connected: true}, "飞书已连接", "暂停监听"},
 	} {

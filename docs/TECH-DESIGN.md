@@ -1,7 +1,15 @@
 # Kitchen Pass 完整技术设计文档
 
-> **文档状态**：已对齐确认版 UI 原型（[prototype/index.html](../prototype/index.html)）、UI 规范（[UI-ANALYSIS.md](./UI-ANALYSIS.md)）与产品设计（[DESIGN.md](./DESIGN.md)），可直接作为 Phase 1 工程实现蓝本。  
-> **实现状态**：本文件保留原始目标设计。已实现内容、验证证据、T3 强制只读能力限制、外发原生确认和暂未开放的 LAN/自动安装功能，见 [开发验收记录](ACCEPTANCE.md)。
+## 双机实测后的收件和外发约束
+
+- 去重表增加 `pending` 列，迁移将原有记录视为已处理。消息 ID 和待处理事件一次插入。领取、话题更新和入站历史同事务提交。重启先按原运行编号续取，再按接收顺序处理未领取事件。授权、应用和目标重新校验。已领取但尚未保存运行编号的任务标记为交接待核实，启动时提示检查，不自动再提交。
+- 机器人追问仅向受信入站身份生成结构化提及。可选原生授权绑定应用、群、话题、根消息、对端和处理配置。最多持续 30 分钟且受本机轮次设置限制。发送前再次检查授权并扣减次数。普通文本、超过 1200 字的回复、跨对端消息、护栏和 MCP 发送不走自动授权。平台送达未知时不自动重发。
+- 本机发出结论后停止授权。对端没有收到未提及自己的消息时，仍可通过 MCP 主动读原话题。主动查询无需向飞书再次发消息。
+
+> **V0.1 修订** [交付计划](IMPLEMENTATION.md)与[执行契约](#t3-execution)优先于初期示例和远期架构。产品能力以验收证据为准。
+
+> **文档状态**：已对齐确认版 [UI 原型](./prototype/index.html)、[原型截图](./prototype/README.md)、UI 规范（[UI-ANALYSIS.md](./UI-ANALYSIS.md)）与产品设计（[DESIGN.md](./DESIGN.md)）。本文档为最终技术方案及 Phase 1 工程实施依据；技术实现细节以本文档为准。\
+> **实现状态**：本文件保留原始目标设计。已实现内容、验证证据、T3 原生权限、外发原生确认和暂未开放的 LAN/自动安装功能，见 [开发验收记录](ACCEPTANCE.md)。
 > **核心定位**：面向小型研发团队（5 人左右）的跨平台轻量桌面托盘应用。**无用户体系、无需登录**，单进程整合「Wails v3 桌面界面 + 飞书长连接监听 + 本地 Streamable HTTP MCP + T3 Code 执行桥接 + 自动检测与原地热更新」，整体工程架构深度参考 **Magpie**。
 
 ---
@@ -12,7 +20,7 @@
 1. **单进程多角色**：一个 Go 单二进制进程同时承担桌面托盘壳、本地 HTTP API + SSE 实时推送、本地 Streamable HTTP MCP Server（默认 `127.0.0.1:18900/mcp`）、飞书 WebSocket 长连接监听与自动更新器。
 2. **无用户体系、零登录**：不设云端账号、不设中心服务器；每位成员仅在本机保存自己的飞书自建应用凭证（`secrets.json`），团队通讯录通过脱敏 JSON 互相导入导出。
 3. **前后端彻底解耦（参考 Magpie）**：前端采用 `//go:embed` 内嵌零构建静态资源（原生 HTML/CSS/JS），与 Go 后端之间全部走本地 HTTP `/api/*` 与 `/api/events`（SSE），不强绑定 Wails JS Binding，天然支持桌面窗口与可选浏览器访问复用同一套页面。
-4. **严格只读与防失控**：被动响应飞书群 `@我` 时，强制给本地 T3 Code 注入只读协作约束，并由桥接引擎在进程内执行 5 层硬过滤、单话题串行队列与连续 Bot 轮次护栏。
+4. **原生授权与防失控**：被动响应飞书群 `@我` 时，沿用 T3 授权，审批留在 T3，提示词不赋权，并由桥接引擎在进程内执行 5 层硬过滤、单话题串行队列与连续 Bot 轮次护栏。
 
 ### 1.2 单进程系统拓扑
 
@@ -33,7 +41,7 @@ flowchart TB
     end
 
     subgraph LocalT3["本机 T3 Code Server"]
-        T3State["~/.t3/serverRuntimeState"]
+        T3State["~/.t3/userdata/server-runtime.json"]
         T3MCP["http://127.0.0.1:<port>/mcp<br/>t3_thread_launch / send / wait / read"]
     end
 
@@ -63,7 +71,7 @@ flowchart TB
 |---|---|---|
 | 语言与运行时 | **Go 1.26+** | 与 Magpie 保持一致（`go 1.26`），单二进制交付、goroutine 天然契合飞书 3 秒异步响应、跨平台编译简单 |
 | 桌面壳与托盘 | **Wails v3** (`github.com/wailsapp/wails/v3`) | 原生 WebView（macOS WebKit / Windows WebView2）+ 原生菜单栏/系统托盘，包体约 15–25MB |
-| 前端界面 | **原生 HTML/CSS/JS + `//go:embed`** | 像素级复刻 [UI-ANALYSIS.md](./UI-ANALYSIS.md) 与 [prototype/index.html](../prototype/index.html)，零 Node/Webpack 构建负担 |
+| 前端界面 | **原生 HTML/CSS/JS + `//go:embed`** | 像素级复刻 [UI-ANALYSIS.md](./UI-ANALYSIS.md) 与 [prototype/index.html](./prototype/index.html)，零 Node/Webpack 构建负担 |
 | 飞书 SDK | **`github.com/larksuite/oapi-sdk-go/v3`** | 官方支持 WebSocket 长连接（`larkws.NewClient`），自动维护 `tenant_access_token` |
 | 本地数据库 | **`modernc.org/sqlite`**（纯 Go，零 CGO） | 跨平台交叉编译无痛，存储话题映射、消息去重、活动日志、MCP 调用记录 |
 | 系统调用 | **`golang.org/x/sys/unix` & `windows`** | macOS `RenamexNp(RENAME_SWAP)`、Windows `MoveFileEx`、文件锁与注册表自启 |
@@ -100,7 +108,7 @@ type Config struct {
 }
 
 type MCPConfig struct {
-    Bind string `json:"bind"` // "127.0.0.1" | "0.0.0.0"
+    Bind string `json:"bind"` // V0.1 仅 127.0.0.1
     Port int    `json:"port"` // 默认 18900
 }
 
@@ -114,13 +122,13 @@ type FeishuConfig struct {
 type GuardConfig struct {
     MaxBotTurns    int    `json:"max_bot_turns"`    // 默认 4
     TimeoutSeconds int    `json:"timeout_seconds"`  // 默认 300
-    SystemPrompt   string `json:"system_prompt"`
+    // 旧 system_prompt 迁移到第 6.2 节的消息处理配置。
 }
 
 type UpdateConfig struct {
     AutoCheck     bool   `json:"auto_check"`     // 默认 true（每 6 小时）
     AutoDownload  bool   `json:"auto_download"`  // 默认 true（后台静默下载）
-    AutoRestart   bool   `json:"auto_restart"`   // 默认 false（空闲自动重启）
+    AutoRestart   bool   `json:"auto_restart"`   // V0.1 固定 false
     MirrorPrefix  string `json:"mirror_prefix"`  // 可选：国内 GitHub 下载加速镜像前缀
     CustomFeedURL string `json:"custom_feed_url"`// 可选：团队内网自定义 Feed 地址
 }
@@ -192,13 +200,13 @@ CREATE INDEX IF NOT EXISTS idx_mcp_logs_created ON mcp_call_logs(created_at DESC
 
 | 页面模块 | 方法与路径 | 作用 |
 |---|---|---|
-| **总览 & 托盘** | `GET /api/overview` | 返回飞书长连接状态/延迟、T3 探测端口与 Linked Environments 数量、MCP 端点与会话数、今日统计（话题数/平均首响/拦截噪声数）、待拍板数 |
+| **总览 & 托盘** | `GET /api/overview` | 返回飞书长连接状态/延迟、T3 探测端口与 Linked Environments 数量、MCP 端点与会话数、今日统计（话题数/平均处理耗时/拦截噪声数）、待拍板数 |
 | **总览 & 托盘** | `POST /api/listen` | 切换 `listening`（暂停/恢复免打扰）与 `mode`（`full` / `mcp-only`），即时生效并推送 SSE |
 | **总览 & 托盘** | `POST /api/health/recheck` | 手动重新探测飞书连通性与本机 T3 Code Server 状态 |
 | **话题** | `GET /api/topics` | 支持 `?status=&group=&q=&sort=turns\|duration&dir=asc\|desc`，驱动列表与可排序表格视图 |
 | **话题** | `GET /api/topics/{id}/messages` | 返回指定话题的四方角色对话明细，驱动行内手风琴展开 |
-| **话题** | `POST /api/topics/{id}/reset-turns` | 将 `consecutive_bot_turns` 重置为 `0`，状态切回 `active` |
-| **话题** | `POST /api/topics/{id}/pause` | 切换单个话题的自动回复开关（`paused` ↔ `active`） |
+| **话题** | `POST /api/topics/{id}/reset-turns` | 将 `consecutive_bot_turns` 重置为 `0`，保留实际执行状态 |
+| **话题** | `POST /api/topics/{id}/pause` | 切换单个话题的自动回复开关，恢复时按真实进度展示 |
 | **飞书与团队** | `GET /api/feishu` | 返回脱敏后的应用信息（`app_id`、是否已填 secret、`bot_name`/`bot_open_id`）、协作群列表、团队通讯录、OAuth 状态 |
 | **飞书与团队** | `PUT /api/feishu/credentials` | 保存 `app_id` / `app_secret` 到 `secrets.json`（0600）与 `bot_name` 到 `config.json` |
 | **飞书与团队** | `POST /api/feishu/test` | 使用凭证向飞书验证，自动拉取自身 `bot_open_id`、已加入群列表与权限校验结果 |
@@ -206,12 +214,12 @@ CREATE INDEX IF NOT EXISTS idx_mcp_logs_created ON mcp_call_logs(created_at DESC
 | **飞书与团队** | `POST /api/feishu/team` / `DELETE /api/feishu/team/{id}` | 新增/编辑/删除团队成员映射；支持 `POST /api/feishu/team/sync` 从协作群拉取 |
 | **飞书与团队** | `GET /api/feishu/team/export` / `POST /api/feishu/team/import` | 导出/导入自动脱敏的团队配置 JSON（绝不包含 `secrets.json`） |
 | **MCP 服务** | `GET /api/mcp/status` | 返回监听范围、端点地址、已注册 4 个工具清单及最近 50 条调用日志 |
-| **MCP 服务** | `PUT /api/mcp/config` | 修改绑定范围（`127.0.0.1` / 局域网）与端口并平滑重启监听 |
-| **设置** | `GET /api/settings` / `PUT /api/settings` | 读写执行后端覆盖、最大自动轮次、单次超时、系统提示词、外观/导航/开机自启/减少动效/退出检查 |
+| **MCP 服务** | `PUT /api/mcp/config` | 仅修改本机端口并平滑重启监听 |
+| **设置** | `GET /api/settings` / `PUT /api/settings` | 读写执行后端覆盖、最大自动轮次、单次超时、外观/导航/开机自启/减少动效/退出检查 |
 | **自动更新** | `GET /api/update/status` | 返回当前版本号、更新状态机（`checking`/`latest`/`found`/`downloading`/`ready`/`error`）、新版本信息、下载进度与隐藏状态 |
 | **自动更新** | `POST /api/update/check` | 手动立即检测新版本 |
 | **自动更新** | `POST /api/update/download` | 触发下载（当关闭自动下载时使用） |
-| **自动更新** | `POST /api/update/apply` | 触发安装并重启（支持 `{"force": false}` 空闲等待或 `{"force": true}` 立即重启） |
+| **自动更新** | `POST /api/update/apply` | 经本机原生确认并复核空闲后安装和重启 |
 | **自动更新** | `POST /api/update/dismiss` | 隐藏顶部「更新」胶囊 3 天（参考 Magpie `updateHide`） |
 | **应用控制** | `POST /api/app/quit` | 检查活跃话题数；若存在进行中任务且开启退出检查，返回 `409 Conflict` + 活跃话题列表供前端弹窗确认；带 `?force=1` 或 `?drain=1` 执行退出 |
 
@@ -228,7 +236,7 @@ CREATE INDEX IF NOT EXISTS idx_mcp_logs_created ON mcp_call_logs(created_at DESC
 ## 5. 核心协作引擎与防失控状态机（`internal/bridge`）
 
 ### 5.1 飞书长连接与 3 秒快速返回原则
-1. 使用 `larkws.NewClient(appID, appSecret, larkws.WithEventHandler(dispatcher))` 建立长连接，仅在 `mode == "full"` 时启动；切换到 `mcp-only` 时立刻 `cancel()` 断开长连接，彻底避免多台设备（如 MacBook 与 24h Windows）争抢同一 `App ID` 的事件推送。
+1. 使用 `larkws.NewClient(appID, appSecret, larkws.WithEventHandler(dispatcher))` 建立长连接，仅在 `mode == "full"` 且监听开启、凭证和机器人身份就绪时启动；切换到 `mcp-only` 时立刻 `cancel()` 断开长连接，彻底避免多台设备（如 MacBook 与 24h Windows）争抢同一 `App ID` 的事件推送。
 2. `OnP2MessageReceiveV1` 回调**严禁阻塞**：在 `<50ms` 内完成 5 层硬过滤与去重入库，随后将任务投递到该 `feishu_thread_id` 对应的 goroutine 串行队列并立即返回 `nil`。
 
 ### 5.2 5 层硬过滤与防死循环流水线
@@ -242,14 +250,14 @@ CREATE INDEX IF NOT EXISTS idx_mcp_logs_created ON mcp_call_logs(created_at DESC
   ├─ [过滤 5] processed_messages 表已存在该 message_id          → 丢弃（防重推）
   └─ 入库去重并立即返回 nil → 投入按 feishu_thread_id 隔离的串行 Worker：
         1. 若发送者为人类（sender_type == "user"）：
-           重置 consecutive_bot_turns = 0，状态置 active。
+           重置 consecutive_bot_turns = 0，仅记录的插话不显示查证中。
         2. 若发送者为其他 Bot（sender_type == "app"）：
            检查 consecutive_bot_turns >= guard.max_bot_turns（默认 4）：
-             - 若达上限：状态置 escalated，往飞书同话题发送护栏消息并 @双方人类 拍板，结束。
+             - 若达上限：状态置 escalated，生成待审批的拍板提醒，结束。
              - 若未达上限：consecutive_bot_turns + 1。
-        3. 拉取飞书该话题增量历史（区分人/AI），若含飞书云文档链接则调用文档抽取器获取正文。
-        4. 调用 AgentRunner.RunTurn(ctxWithTimeout, req) 执行只读查证。
-        5. 将回复发回同一飞书 thread_id，写入 topic_messages，推送 SSE `topic.updated`。
+        3. 按会话策略读取已授权的本话题增量历史（区分人/AI），若含飞书云文档链接则调用文档抽取器获取正文。
+        4. 调用 AgentRunner.RunTurn(ctxWithTimeout, req) 按 T3 授权执行。
+        5. 通过本机原生审批并复核目标后发回同一飞书 thread_id，写入 topic_messages，推送 SSE `topic.updated`。
 ```
 
 ---
@@ -267,23 +275,23 @@ type AgentRunner interface {
 - **V1 实现**：`T3CodeRunner`（直连本机 T3 Code Streamable HTTP MCP）。
 - **V2 预留**：`ACPRunner`（stdio JSON-RPC）与 `CLITemplateRunner`（命令模板适配其他工具）。
 
-### 6.2 `T3CodeRunner` 服务发现与协议细节（基于 T3 Code 源码）
-1. **自动探测**：读取本机 T3 Code 的 `serverRuntimeState` 文件（字段：`version`, `pid`, `port`, `origin`, `startedAt`, `serverVersion`），校验 PID 存活后探测 `<origin>/mcp`；若用户在设置页填写了覆盖地址则优先使用覆盖值。
-2. **Streamable HTTP MCP 会话**：
-   - 请求 `POST <origin>/mcp`，携带 Header：
-     - `Content-Type: application/json`
-     - `Accept: application/json, text/event-stream`
-     - `mcp-protocol-version: 2025-06-18`
-     - `mcp-session-id`（首包 `initialize` 响应头返回后复用）
-   - 兼容解析 `application/json` 单包与 `text/event-stream`（SSE `data:` 帧）。
-3. **4 步对话复用**：
-   - 首次收到某 `feishu_thread_id` → 调 `t3_thread_launch`（标题 `[飞书协作] <摘要>`，注入只读铁律 + Linked Environments 跨设备查证指令），将 `t3_thread_id` 持久化到 `thread_mappings`；
-   - 同话题后续追问或人类插话 → 查表复用 `t3_thread_id`，调 `t3_thread_send` 发送增量消息；
-   - 等待完成 → 调 `t3_thread_wait`（受 `guard.timeout_seconds` 超时控制）；
-   - 获取回复 → 调 `t3_thread_read` 提取最新一条 `assistant_message`。
+<a id="t3-execution"></a>
+
+### 6.2 V0.1 执行契约
+
+[T3 实测](T3-VERIFICATION.md)与[产品配置](DESIGN.md#message-processing)分别定义能力边界和用户选择。第 3 节为初期示例，迁移以本节为准。
+
+1. **发现与授权**。校验本机 `~/.t3/userdata/server-runtime.json` 的进程与 loopback origin，覆盖地址也仅限本机。该文件不提供授权。按服务公布的 OAuth 元数据使用 PKCE、state 和本机回调，凭证单独保管、可撤销，禁止导出和日志回显。区分不可达、未授权、可浏览、可调用和等待审批。CLI 成功不能代替 MCP 授权。
+2. **能力探测**。Streamable HTTP 初始化后复用会话，兼容 JSON 与 SSE。通过 `tools/list` 核对参数，用 `orchestrator_capabilities`、`t3_project_list`、`t3_thread_list` 获取分页候选。保存及运行时检查实际目标、模型、工作区、版本和权限。工具可见不等于授权。只读连接不可发起任务，有执行授权时按 T3 原生规则运行。不能以 CLI 高权限、提示词或换目标绕过。
+3. **本地配置**。按应用身份存储处理开关、环境、策略、项目、会话、工作区、模型、提示词和修订号，不进入团队导出。迁移时保留自定义值，旧内置默认映射到新模板，显式空串保持空。切换应用时隔离旧配置与未决任务。
+4. **会话选择**。按话题和每次新建均调用 `t3_thread_launch`，前者以应用、群、飞书话题为键持久关联，后者每个有效事件单独记录运行。新建传 `projectId`、必要时的 `modelSelection` 及 `workspaceStrategy`（`root`、`existing_worktree` 或经授权的 `worktree`）。已有会话用 `t3_thread_send`，普通续聊使用 `mode=queue`，全新上下文额外传 `freshContext=true`。能力不明时停用该选项，不静默续聊。共享会话不自动附带其他话题历史。
+5. **并发与回收**。同话题串行，固定会话跨话题排队，出队后重新检查应用、群、成员与目标。已有待处理请求时不向该会话投递。本轮提交后保存会话、轮次、绑定、消息身份和原截止时间。用 `t3_thread_wait` 等待指定轮次。返回 `waiting`，或 `running` 等待超时且该轮是活跃轮并有待处理请求时，显示「待 T3 确认」。用户在 T3 处理后自动读取原轮。桥接重启或服务暂时不可达时，只在原期限内按原绑定重连读取，不重新提交。超时、暂停、收敛、换绑或失去授权会停止续取。取消等待不保证停止 T3 中的任务。
+6. **结果与发送**。结构化模式必须校验 `output`，缺失时提示人工检查，不把 JSON 文本当协议结果。普通模式用 `t3_thread_read` 分页匹配同一 threadId、runId 的最终助手消息，拒绝截断、工具内容、其他轮次或来源不明的结果。在同一 SQLite 事务中清除待取标记并落地未发送草稿，收到平台回执后原位更新。原生确认后复核应用、群、话题、正文与授权。审批拒绝、过期、取消及失败单独记录，测试模式不进入发送链路。
+7. **状态与迁移**。话题已发送待回复为 `waiting_reply`，仅真实执行为 `running`，另有 `paused`、`escalated`、`done`、`error`。重置轮次不等于启动。审批和运行独立记录，创建飞书话题前不伪造映射。事务迁移保留旧消息、去重及关联，旧 active 无在途证据时不显示运行中。验收迁移重跑、失败回滚及重启对账。
+8. **统计**。按本机自然日左闭右开统计新建话题。平均耗时取这些话题中最近一次正耗时的算术平均，无样本显示「—」。待拍板按当前未处理数，拦截量注明统计起点。MCP 服务、会话连接、飞书偏好与实际连接分别记录。读取失败不沿用绿色健康标记。
 
 ### 6.3 本地 Streamable HTTP MCP Server（`/mcp`）
-暴露 4 个极简工具给本地 T3 Code / 其他 AI 客户端多窗口共享调用：
+暴露 4 个工具供本地客户端共享。发起和回复均须本机原生确认。
 1. `feishu_list_colleagues`：无参，返回团队通讯录、别名、`bot_open_id` 及白名单群状态。
 2. `feishu_ask_colleague`：入参 `colleagues[]`, `title`, `question`, `doc_urls?`, `chat_id?`；自动拼装飞书 `<at user_id="ou_xxx">` 开启新话题，返回 `feishu_thread_id` 与飞书链接。
 3. `feishu_read_thread`：入参 `thread_id`, `limit?`；返回带 `[同事-姓名]` / `[AI-机器人名]` 清晰标注的完整话题记录。
@@ -360,8 +368,8 @@ idle ──(启动 / 每 6h 定时器 / 手动点击检查)──▶ checking
    - 若用户首次在 `Downloads` 目录双击绿色 `.exe`，可提示并自动复制到 `%LOCALAPPDATA%\Programs\kitchen-pass\kitchen-pass.exe`（无需管理员权限），保证开机自启与后续原地更新路径稳定。
 4. **空闲安全重启（Graceful Drain）**：
    - 点击「重启以更新」时，先检查 `bridge` 是否有正在执行的飞书话题查证任务：
-     - 若空闲：立即执行替换并重启；
-     - 若忙碌：进入 `waiting` 状态，界面提示「等待当前 1 个协作任务完成后自动重启（也可点击立即重启）」，同时若用户在应用退出时存在 `ready` 暂存包，退出前自动完成替换，下次打开即新版本。
+     - 若空闲，展示原生确认，批准后复核版本及忙碌状态再执行替换。
+     - 若忙碌，提示稍后重试。不得退出时静默替换或自动重启。
 
 ---
 
@@ -387,9 +395,11 @@ kitchen-pass/
 ├── docs/
 │   ├── DESIGN.md              # 产品与体验设计文档
 │   ├── UI-ANALYSIS.md         # Magpie UI 像素级规范
-│   └── TECH-DESIGN.md         # 本文档（完整技术设计）
-├── prototype/
-│   └── index.html             # 已确认的交互原型（开发期对照基准）
+│   ├── TECH-DESIGN.md         # 本文档（最终技术方案）
+│   └── prototype/
+│       ├── index.html         # 已确认的交互原型（开发期对照基准）
+│       ├── README.md          # 原型截图索引
+│       └── screenshots/      # 确认版页面截图
 ├── internal/
 │   ├── appdir/                # 跨平台配置目录与便携模式路径解析
 │   ├── config/                # config.json / secrets.json 原子读写与脱敏导入导出
@@ -402,11 +412,16 @@ kitchen-pass/
 │   ├── autostart/             # macOS LaunchAgent / Windows 注册表自启
 │   ├── singleinstance/        # 单实例锁与已有实例窗口唤醒
 │   └── gui/                   # Wails v3 托盘/窗口管理、HTTP /api/* + SSE、//go:embed assets
-│       └── assets/            # 正式前端页面（基于 prototype/index.html 接入真实 API & SSE）
+│       └── assets/            # 正式前端页面（基于 docs/prototype/index.html 接入真实 API & SSE）
 └── build/                     # macOS Info.plist、托盘模板图标、Windows .ico 与清单
 ```
 
 ### 分阶段实施里程碑
-- **Milestone 1（基础底座与桌面壳）**：初始化 Go 模块与 Wails v3 壳层、单实例锁、托盘与关窗隐藏、配置/密钥分离存储、SQLite 4 张表、内嵌确认版 UI 并打通 `/api/overview` 与 SSE。
-- **Milestone 2（核心双通闭环）**：落地 `internal/feishu`（长连接 + 测试连接拉群/拉成员 + 脱敏导出导入）、`internal/bridge`（5 层过滤 + 串行队列 + 轮次护栏）、`internal/runner`（`T3CodeRunner`）与 `internal/mcpserver`（4 个工具），完成 5 人飞书话题群端到端联调。
-- **Milestone 3（自动更新与体验收口）**：落地 `internal/update`（Feed 检测、SHA-256 校验、macOS/Windows 原地原子替换、顶栏更新胶囊与空闲安全重启）、`internal/autostart` 与打包发布脚本。
+
+统一按[实施与验收计划](IMPLEMENTATION.md)推进。真实飞书联调在产品优化和本地验收完成后进行。
+
+### 话题资料与可信协作
+
+信任按本机应用、群和机器人 open_id 绑定，经原生确认写入。处理配置、团队、监听等发生变更时失效。连续授权另绑定根消息、会话和配置摘要，受轮次和时间限制。等待反馈使用原话题记录与发送者身份核验，不以审批列表为空判断送达。
+
+每轮从原应用回读话题，核对群和根消息。资料按不可信输入处理，飞书链接解析为官方 API 请求，附件通过消息资源接口限量下载。图片仅向同源 T3 上传，提交结果未知时禁止自动重发。读取失败不借用其他机器或用户的登录令牌。T3 会话可能保留传入的文本和图片。

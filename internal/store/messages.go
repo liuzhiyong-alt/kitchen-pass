@@ -10,7 +10,7 @@ func (s *Store) MarkProcessed(ctx context.Context, m ProcessedMessage) (bool, er
 	if m.MessageID == "" || m.FeishuThreadID == "" || m.SenderID == "" || (m.SenderType != "user" && m.SenderType != "app") {
 		return false, fmt.Errorf("无效的去重消息标识或发送者")
 	}
-	result, err := s.db.ExecContext(ctx, "INSERT INTO processed_messages(message_id,feishu_thread_id,sender_type,sender_id,processed_at) VALUES(?,?,?,?,?) ON CONFLICT(message_id) DO NOTHING", m.MessageID, m.FeishuThreadID, m.SenderType, m.SenderID, timestamp(m.ProcessedAt))
+	result, err := s.db.ExecContext(ctx, "INSERT INTO processed_messages(message_id,feishu_thread_id,sender_type,sender_id,processed_at,pending) VALUES(?,?,?,?,?,?) ON CONFLICT(message_id) DO NOTHING", m.MessageID, m.FeishuThreadID, m.SenderType, m.SenderID, timestamp(m.ProcessedAt), m.Pending)
 	if err != nil {
 		return false, err
 	}
@@ -27,10 +27,15 @@ func (s *Store) GetProcessedMessage(ctx context.Context, id string) (ProcessedMe
 
 // AppendTopicMessage 写入话题对话明细，返回自增 ID。
 func (s *Store) AppendTopicMessage(ctx context.Context, m TopicMessage) (int64, error) {
+	return appendTopicMessage(ctx, s.db, m)
+}
+
+// appendTopicMessage 在独立写入和收件事务之间复用相同的校验与写入。
+func appendTopicMessage(ctx context.Context, db inboxWriter, m TopicMessage) (int64, error) {
 	if m.FeishuThreadID == "" || !validRole(m.Role) {
 		return 0, fmt.Errorf("无效的话题 ID 或消息角色")
 	}
-	result, err := s.db.ExecContext(ctx, "INSERT INTO topic_messages(feishu_thread_id,feishu_msg_id,role,sender_name,content,created_at) VALUES(?,?,?,?,?,?)", m.FeishuThreadID, m.FeishuMsgID, m.Role, m.SenderName, m.Content, timestamp(m.CreatedAt))
+	result, err := db.ExecContext(ctx, "INSERT INTO topic_messages(feishu_thread_id,feishu_msg_id,role,sender_name,content,created_at) VALUES(?,?,?,?,?,?)", m.FeishuThreadID, m.FeishuMsgID, m.Role, m.SenderName, m.Content, timestamp(m.CreatedAt))
 	if err != nil {
 		return 0, err
 	}

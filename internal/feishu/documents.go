@@ -15,6 +15,9 @@ func (c *Client) ReadDocument(ctx context.Context, rawURL string) (string, error
 	if err != nil {
 		return "", err
 	}
+	if kind == "sheets" {
+		return c.readSheet(ctx, token, rawURL)
+	}
 	if kind == "wiki" {
 		var r struct {
 			Data struct {
@@ -26,6 +29,9 @@ func (c *Client) ReadDocument(ctx context.Context, rawURL string) (string, error
 		}
 		if err := c.call(ctx, "read wiki node", http.MethodGet, "/open-apis/wiki/v2/spaces/get_node", url.Values{"token": {token}}, nil, &r); err != nil {
 			return "", err
+		}
+		if r.Data.Node.ObjectType == "sheet" && validID(r.Data.Node.ObjectToken) {
+			return c.readSheet(ctx, r.Data.Node.ObjectToken, rawURL)
 		}
 		if r.Data.Node.ObjectType != "docx" || !validID(r.Data.Node.ObjectToken) {
 			return "", errors.New("feishu: wiki node is not a supported docx document")
@@ -53,7 +59,7 @@ func documentToken(raw string) (kind, token string, err error) {
 		return "", "", errors.New("feishu: unsupported document URL")
 	}
 	parts := strings.Split(strings.Trim(u.EscapedPath(), "/"), "/")
-	if len(parts) != 2 || (parts[0] != "docx" && parts[0] != "wiki") || !validID(parts[1]) {
+	if len(parts) != 2 || (parts[0] != "docx" && parts[0] != "wiki" && parts[0] != "sheets") || !validID(parts[1]) {
 		return "", "", errors.New("feishu: unsupported document path")
 	}
 	return parts[0], parts[1], nil
