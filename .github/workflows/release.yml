@@ -48,6 +48,18 @@ jobs:
           go test ./...
           go vet ./...
           node --test build/release.test.mjs
+      # 使用独立的 Chrome for Testing，避免依赖运行器预装浏览器的启动状态。
+      - name: Install Chrome Headless Shell on Windows
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $catalog = Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
+          $asset = $catalog.channels.Stable.downloads.'chrome-headless-shell' | Where-Object platform -eq 'win64'
+          $zip = Join-Path $env:RUNNER_TEMP 'chrome.zip'
+          Invoke-WebRequest $asset.url -OutFile $zip
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          $chrome = Resolve-Path "$env:RUNNER_TEMP/chrome-headless-shell-win64/chrome-headless-shell.exe"
+          "CHROMIUM_PATH=$chrome" >> $env:GITHUB_ENV
       - name: Verify browser UI on Windows
         if: matrix.platform == 'windows'
         shell: bash
