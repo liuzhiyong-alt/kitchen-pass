@@ -55,6 +55,16 @@ jobs:
       - name: Native release build
         shell: bash
         run: node build/release.mjs build '${{ matrix.platform }}' '${{ matrix.arch }}' "$RELEASE_TAG"
+      - name: Smoke test the packaged application
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            node scripts/smoke.mjs "dist/${{ matrix.asset }}"
+          else
+            ditto -x -k "dist/${{ matrix.asset }}" "$RUNNER_TEMP/verify"
+            codesign --verify --deep --strict "$RUNNER_TEMP/verify/Kitchen Pass.app"
+            node scripts/smoke.mjs "$RUNNER_TEMP/verify/Kitchen Pass.app/Contents/MacOS/kitchen-pass"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
