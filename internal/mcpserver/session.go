@@ -19,8 +19,9 @@ const (
 )
 
 // Server 维护进程内 MCP 会话，并将业务工具调用委托给 Backend。
-// 它不包含飞书连接或执行器，也不提供管理 API。
+// Agent 在启动前注入，仅允许预定义管理操作。
 type Server struct {
+	Agent    AgentBackend
 	backend  Backend
 	audit    *store.Store
 	onCalled func()

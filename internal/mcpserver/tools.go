@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -23,7 +24,7 @@ const (
 
 // Tools 返回全新的工具清单，避免管理 UI 或调用者修改服务端校验定义。
 func Tools() []Tool {
-	return []Tool{
+	return append([]Tool{
 		newTool(toolList, "读取团队通讯录及白名单群状态", true, map[string]any{}),
 		newTool(toolAsk, "按使用者的目标发起协作。指定一位同事时设置 wait_seconds 等待反馈与消息凭据，超时请读取原话题，不要重复发起", false, map[string]any{
 			"wait_seconds": map[string]any{"type": "integer", "minimum": 1, "maximum": 300},
@@ -37,7 +38,7 @@ func Tools() []Tool {
 			"thread_id": stringSchema(256), "content": stringSchema(12000),
 			"mention_colleagues": stringArray(0, 20, 128), "mention_humans": stringArray(0, 20, 128),
 		}, "thread_id", "content"),
-	}
+	}, agentTools()...)
 }
 
 // newTool 构造只允许声明字段的 JSON Schema，并标记工具的只读属性。
@@ -120,15 +121,27 @@ func decodeArguments(raw json.RawMessage, tool Tool, dst any) error {
 	return json.Unmarshal(raw, dst)
 }
 
-// validValue 校验本服务支持的三种 schema 字段类型及其范围。
+// validValue 校验本服务支持的schema 字段类型及其范围。
 func validValue(raw json.RawMessage, schema map[string]any) bool {
 	if bytes.Equal(raw, []byte("null")) {
 		return false
 	}
 	switch schema["type"] {
+	case "boolean":
+		var value bool
+		return json.Unmarshal(raw, &value) == nil
+	case "object":
+		var value map[string]json.RawMessage
+		return decodeArguments(raw, Tool{InputSchema: schema}, &value) == nil
 	case "string":
 		var value string
-		return json.Unmarshal(raw, &value) == nil && strings.TrimSpace(value) != "" && utf8.RuneCountInString(value) <= schema["maxLength"].(int)
+		if json.Unmarshal(raw, &value) != nil || utf8.RuneCountInString(value) > schema["maxLength"].(int) || (strings.TrimSpace(value) == "" && schema["minLength"] != 0) {
+			return false
+		}
+		if options, ok := schema["enum"].([]string); ok {
+			return slices.Contains(options, value)
+		}
+		return true
 	case "integer":
 		var value int
 		return json.Unmarshal(raw, &value) == nil && value >= schema["minimum"].(int) && value <= schema["maximum"].(int)

@@ -194,7 +194,7 @@ func TestLifecycle(t *testing.T) {
 	c.post(listBody).code(t, -32002)
 	c.ready()
 	list := c.post(listBody).result(t)["tools"].([]any)
-	if len(list) != 4 {
+	if len(list) != 11 {
 		t.Fatalf("tools: %+v", list)
 	}
 	for _, item := range list {
@@ -222,7 +222,7 @@ func TestLifecycle(t *testing.T) {
 	if r := c.request(http.MethodPost, pingBody, func(r *http.Request) { r.Header.Set(versionHeader, "unsupported") }); r.status != 400 {
 		t.Fatalf("version: %+v", r)
 	}
-	if status, err := s.Status(context.Background()); err != nil || status.Sessions != 2 || len(status.Tools) != 4 {
+	if status, err := s.Status(context.Background()); err != nil || status.Sessions != 2 || len(status.Tools) != 11 {
 		t.Fatalf("status: %+v %v", status, err)
 	}
 	if r := c.request(http.MethodDelete, "", nil); r.status != 204 {

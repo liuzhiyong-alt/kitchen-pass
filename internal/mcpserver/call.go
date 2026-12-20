@@ -154,7 +154,7 @@ func (s *Server) invoke(ctx context.Context, tool Tool, args json.RawMessage) ca
 		result, err := s.backend.ReplyThread(ctx, request)
 		return backendOutcome(ctx, result, err)
 	}
-	return invalidArguments()
+	return s.invokeAgent(ctx, tool, args)
 }
 
 // authorize 默认拒绝发送；即使本地授权后端批准，取消操作也不得继续。

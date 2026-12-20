@@ -174,6 +174,9 @@ func run(ctx context.Context, opts startOptions) error {
 	mcp := mcpserver.New(collaboration, db, func() { events.Publish("mcp.called") })
 	calls := &mcpRequests{next: mcp}
 	api := &gui.API{Config: cfg, Store: db, Events: events, MCP: calls}
+	mcp.Agent = gui.Agent{API: api, ClientForApp: services.ClientForApp, Confirm: func(ctx context.Context, notice string) bool {
+		return !opts.headless && !opts.offline && desktop.ConfirmAction(ctx, "确认 Agent 操作", notice, "确认应用")
+	}}
 	host := app.NewHTTPHost(api.Handler())
 	defer host.Close()
 	api.Ops = makeOperations(ctx, cancel, opts, services, updates, host, engine, approvals, calls)
