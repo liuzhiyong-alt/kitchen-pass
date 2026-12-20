@@ -36,7 +36,18 @@ func (a *API) catalog(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	cat, err := a.Ops.T3().Catalog(ctx, r.URL.Query().Get("project"))
+	t3, query := a.Ops.T3(), r.URL.Query()
+	var cat runner.Catalog
+	var err error
+	// 旧调用者仍可一次读取全量目录，编辑器分别请求互不依赖的部分。
+	switch query.Get("part") {
+	case "models":
+		cat, err = t3.CatalogModels(ctx)
+	case "targets":
+		cat, err = t3.CatalogTargets(ctx, query.Get("project"))
+	default:
+		cat, err = t3.Catalog(ctx, query.Get("project"))
+	}
 	if err != nil {
 		fail(w, 502, err.Error())
 		return
@@ -49,7 +60,7 @@ func validateTarget(ctx context.Context, t3 *runner.T3CodeRunner, p config.Proce
 	if err := p.Validate(); err != nil {
 		return err
 	}
-	cat, err := t3.Catalog(ctx, p.ProjectID)
+	cat, err := t3.CatalogTargets(ctx, p.ProjectID)
 	if err != nil {
 		return err
 	}
@@ -64,7 +75,15 @@ func validateTarget(ctx context.Context, t3 *runner.T3CodeRunner, p config.Proce
 	if p.Workspace == "existing_worktree" && !slices.ContainsFunc(cat.Worktrees, func(t runner.CatalogItem) bool { return t.ID == p.Worktree }) {
 		return errors.New("工作副本不可用")
 	}
-	if p.Model != "" && !slices.ContainsFunc(cat.Models, func(m runner.CatalogItem) bool { return m.ID == p.Model && m.Provider == p.Provider }) {
+	if p.Model == "" {
+		return nil
+	}
+	// 显式模型必须重新核对提供商与模型，不能静默改成项目默认值。
+	models, err := t3.CatalogModels(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(models.Models, func(m runner.CatalogItem) bool { return m.ID == p.Model && m.Provider == p.Provider }) {
 		return errors.New("模型不可用")
 	}
 	return nil

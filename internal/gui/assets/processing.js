@@ -37,7 +37,7 @@
           </select></label>
           <label id="procTreeRow">指定工作副本<select class="inp" id="procTree"></select></label>
           <label id="procBaseRow">基线分支<input class="inp" id="procBase" placeholder="例如 main"></label>
-          <label>模型<select class="inp" id="procModel"></select></label>
+          <label>模型<select class="inp" id="procModel"></select><small id="procModelStatus" role="status"></small></label>
         </div>
         <small id="procAccess"></small>
       </div>
@@ -113,7 +113,7 @@
   function showAuth(info, connected) {
     const expiry=info.t3_expires_at*1000;
     const expired=expiry>0 && expiry<=Date.now();
-    const status=info.offline?'离线模式':connected?'已连接':expired?'授权已过期':info.t3_saved?'连接失败，请检查 T3 或重新授权':'未授权';
+    const status=info.offline?'离线模式':connected?'已连接':expired?'授权已过期':info.t3_saved?'已保存授权，连接待确认':'未授权';
     const date=expiry>0&&!expired?' · '+new Date(expiry).toLocaleString('zh-CN')+' 到期':'';
     text('procStatus',status+date);
     field('Forget').hidden=!info.t3_saved;
@@ -134,25 +134,45 @@
     } catch(e){notice(e.message)}
   }
 
-  // 只接受最后一次请求，避免慢响应覆盖用户刚选择的项目。
+  // 模型发现与项目列表独立返回。迟到的结果不得覆盖用户刚选的模型或项目。
+  async function loadModels(current) {
+    text('procModelStatus','正在读取模型…');
+    try {
+      const result=await request('t3/catalog?part=models');
+      if(current!==revision)return;
+      catalog.models=result.models;
+      if(!fixed())models(val('Model'));
+      text('procModelStatus','');
+    } catch {
+      if(current===revision)text('procModelStatus','模型列表暂时无法读取，可用项目默认模型或已有会话。请稍后刷新。');
+    }
+  }
+
+  // 同项目刷新期间保留候选和选择。切换项目只沿用全局项目列表。
   async function loadCatalog(p) {
     const current=++revision;
-    catalog=null;
-    options('Project',[],p.project_id,'选择项目');
-    options('Thread',[],p.thread_id,'选择会话');
-    options('Tree',[],p.workspace==='existing_worktree'?p.worktree:'','选择工作副本');
-    models(modelKey(p)); update(); notice('正在读取 T3…');
+    if(!catalog||catalog.project!==p.project_id){
+      catalog={project:p.project_id,projects:list(catalog?.projects)};
+      options('Project',catalog.projects,p.project_id,'选择项目');
+      options('Thread',[],p.thread_id,'选择会话');
+      options('Tree',[],p.workspace==='existing_worktree'?p.worktree:'','选择工作副本');
+      models(modelKey(p));
+      update();
+    }
+    notice('正在读取 T3…');
+    loadModels(current);
     try {
-      const result=await request('t3/catalog?project='+pathID(p.project_id));
+      const result=await request('t3/catalog?part=targets&project='+pathID(p.project_id));
       if(current!==revision)return;
-      catalog=result;
+      const {projects,threads,worktrees}=result;
+      Object.assign(catalog,{projects,threads,worktrees});
       showAuth(original,true);
-      options('Project',result.projects,p.project_id,'选择项目');
-      options('Thread',result.threads,p.thread_id,'选择会话');
-      options('Tree',result.worktrees,p.workspace==='existing_worktree'?p.worktree:'','选择工作副本');
-      models(modelKey(p));update();
-      notice(result.projects.length?'更换目标后，已有话题不会自动迁移。':'请先在 T3 创建项目。');
-    } catch(e){if(current===revision){showAuth(original,false);notice(e.message)}}
+      options('Project',projects,val('Project'),'选择项目');
+      options('Thread',threads,val('Thread'),'选择会话');
+      options('Tree',worktrees,val('Tree'),'选择工作副本');
+      update();
+      notice(projects.length?'更换目标后，已有话题不会自动迁移。':'请先在 T3 创建项目。');
+    } catch(e){if(current===revision){showAuth(original,false);notice(e.status?e.message:'暂时无法读取 T3 项目和会话，请刷新重试。')}}
   }
 
   // 下拉框只决定目标，飞书消息内容始终单独传递。
@@ -170,7 +190,8 @@
     const processing=draft(),run=action==='test',save=!action;
     const confirmed=run||(save&&processing.enabled);
     if(confirmed){
-      if(!catalog||!processing.project_id||fixed()&&!thread())return notice('请先刷新并选择可用目标。');
+      if(!processing.project_id)return notice('请选择 T3 项目。');
+      if(!catalog?.projects.some(item=>item.id===processing.project_id)||fixed()&&!thread())return notice('请先刷新并选择可用目标。');
       const target=field('Project').selectedOptions[0].text+(fixed()?' / '+field('Thread').selectedOptions[0].text:'');
       const risk=processing.runtime_mode==='full-access'?'此会话拥有完全访问权限，可能修改文件或调用工具。':'执行权限与工具审批由 T3 管理。';
       if(!confirm((run?'本次测试会写入 T3 会话并消耗模型用量，不回发飞书。':'启用后，白名单内的有效提问将交给 T3。')+'\n目标：'+target+'\n'+risk+'\n'+field('Access').textContent))return;
@@ -207,6 +228,7 @@
       showAuth(original,false);
       dialog.showModal();
       dialog.querySelector('.proc-body').scrollTop=0;
+      catalog=null;
       await loadCatalog(p);
     }catch(e){showToast(e.message)}
   }

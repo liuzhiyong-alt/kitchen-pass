@@ -4,14 +4,16 @@ import (
 	"context"
 	"errors"
 	"os"
+	"time"
 )
 
 // Catalog 只提供配置所需的本机元数据，不传递会话正文和模型密钥。
 type Catalog struct {
-	Projects  []CatalogItem `json:"projects"`
-	Threads   []CatalogItem `json:"threads"`
-	Models    []CatalogItem `json:"models"`
-	Worktrees []CatalogItem `json:"worktrees"`
+	ModelWarning string        `json:"model_warning,omitempty"`
+	Projects     []CatalogItem `json:"projects"`
+	Threads      []CatalogItem `json:"threads"`
+	Models       []CatalogItem `json:"models"`
+	Worktrees    []CatalogItem `json:"worktrees"`
 }
 
 // CatalogItem 中的 ID 来自 T3。模型由 Provider 和 ID 共同确定。
@@ -39,14 +41,71 @@ type threadInfo struct {
 	PendingRequestCount                                                                              int
 }
 
-// Catalog 不指定项目时只读项目和模型。选定项目后追加其会话及已检出的工作树。
+// Catalog 为原有调用者保留完整目录，模型暂不可用时返回可操作的目标及提示。
 func (r *T3CodeRunner) Catalog(ctx context.Context, projectID string) (Catalog, error) {
-	cat := Catalog{Projects: []CatalogItem{}, Threads: []CatalogItem{}, Models: []CatalogItem{}, Worktrees: []CatalogItem{}}
-	c, err := r.connect(ctx)
+	cat, err := r.CatalogTargets(ctx, projectID)
 	if err != nil {
 		return cat, err
 	}
-	defer c.close()
+	models, err := r.CatalogModels(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return cat, ctx.Err()
+		}
+		cat.ModelWarning = err.Error()
+	} else {
+		cat.Models = models.Models
+	}
+	return cat, nil
+}
+
+// CatalogTargets 读取项目及所选项目的会话和工作树，不依赖模型服务。
+func (r *T3CodeRunner) CatalogTargets(ctx context.Context, projectID string) (Catalog, error) {
+	return r.readCatalog(ctx, 6*time.Second, "项目和会话", func(ctx context.Context, cat *Catalog, c *mcpClient) error {
+		return cat.loadTargets(ctx, c, projectID)
+	})
+}
+
+// CatalogModels 为模型发现单独设置时限，避免阻塞使用项目默认模型的操作。
+func (r *T3CodeRunner) CatalogModels(ctx context.Context) (Catalog, error) {
+	return r.readCatalog(ctx, 2*time.Second, "模型列表", func(ctx context.Context, cat *Catalog, c *mcpClient) error {
+		return cat.loadModels(ctx, c)
+	})
+}
+
+// readCatalog 只重试一次短暂连接故障。每次重建连接及分页结果，避免重复候选。
+func (r *T3CodeRunner) readCatalog(ctx context.Context, limit time.Duration, label string, load func(context.Context, *Catalog, *mcpClient) error) (Catalog, error) {
+	for attempt := 0; ; attempt++ {
+		cat := Catalog{Projects: []CatalogItem{}, Threads: []CatalogItem{}, Models: []CatalogItem{}, Worktrees: []CatalogItem{}}
+		child, cancel := context.WithTimeout(ctx, limit)
+		c, err := r.connect(child)
+		if err == nil {
+			err = load(child, &cat, c)
+			c.close()
+		}
+		cancel()
+		if err == nil {
+			return cat, nil
+		}
+		if ctx.Err() != nil {
+			return Catalog{}, ctx.Err()
+		}
+		if !errors.Is(err, ErrUnavailable) && !errors.Is(err, context.DeadlineExceeded) {
+			if errors.Is(err, ErrReadOnlyUnavailable) || errors.Is(err, errProjectMissing) {
+				return Catalog{}, err
+			}
+			return Catalog{}, errors.New("无法读取 T3 " + label + "，请检查连接和访问权限后刷新")
+		}
+		if attempt > 0 {
+			return Catalog{}, errors.New("T3 " + label + "暂时没有响应，请稍后刷新")
+		}
+	}
+}
+
+var errProjectMissing = errors.New("找不到所选 T3 项目，请刷新后重新选择")
+
+// loadTargets 完整读取项目分页，确认项目有效后才查询其下的会话。
+func (cat *Catalog) loadTargets(ctx context.Context, c *mcpClient, projectID string) error {
 	var root string
 	args := map[string]any{"limit": 100}
 	for {
@@ -55,7 +114,7 @@ func (r *T3CodeRunner) Catalog(ctx context.Context, projectID string) (Catalog, 
 			NextCursor *int
 		}
 		if err := c.tool(ctx, "t3_project_list", args, &page); err != nil {
-			return cat, err
+			return err
 		}
 		for _, p := range page.Projects {
 			if p.ArchivedAt != "" || p.DeletedAt != "" || p.ID == "" {
@@ -70,29 +129,26 @@ func (r *T3CodeRunner) Catalog(ctx context.Context, projectID string) (Catalog, 
 			break
 		}
 		if previous, _ := args["cursor"].(int); previous >= *page.NextCursor {
-			return cat, errors.New("T3 项目分页游标无效")
+			return errors.New("T3 项目分页游标无效")
 		}
 		args["cursor"] = *page.NextCursor
 	}
-	if err := cat.loadModels(ctx, c); err != nil {
-		return cat, err
-	}
 	if projectID == "" {
-		return cat, nil
+		return nil
 	}
 	if root == "" {
-		return cat, errors.New("找不到所选 T3 项目")
+		return errProjectMissing
 	}
 	if err := cat.loadThreads(ctx, c, projectID); err != nil {
-		return cat, err
+		return err
 	}
 	// T3 的工作树工具必须指定会话。空项目仍可用根工作副本或新建工作树。
 	if len(cat.Threads) > 0 {
 		if err := cat.loadTrees(ctx, c, root); err != nil {
-			return cat, err
+			return err
 		}
 	}
-	return cat, nil
+	return nil
 }
 
 // loadModels 读取 T3 公布的可选模型，保留同名模型所属实例。
