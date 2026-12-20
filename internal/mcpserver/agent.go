@@ -80,7 +80,7 @@ func agentTools() []Tool {
 func patchSchema() map[string]any {
 	boolean := map[string]any{"type": "boolean"}
 	optional := map[string]any{"type": "string", "minLength": 0, "maxLength": 256}
-	target := map[string]any{"enabled": boolean, "strategy": stringSchema(16), "project_id": optional, "thread_id": optional, "workspace": optional, "worktree": optional, "provider": optional, "model": optional, "runtime_mode": optional}
+	target := map[string]any{"enabled": boolean, "strategy": stringSchema(16), "project_id": optional, "thread_id": optional, "workspace": optional, "worktree": optional, "provider": optional, "model": optional, "runtime_mode": optional, "handoff": boolean}
 	// 每个非空 ID 至少占两个引号、一个字符和一个分隔符，选择数量受请求体上限约束。
 	importIDs := stringArray(1, maxBody/4, 256)
 	member := map[string]any{"id": stringSchema(128), "name": stringSchema(128), "aliases": stringArray(0, 20, 128), "bot_open_id": optional, "user_open_id": optional, "bot_name": optional}

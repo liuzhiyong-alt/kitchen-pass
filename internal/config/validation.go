@@ -25,7 +25,7 @@ func (c Config) validate() error {
 	case c.UI.Navigation != "side" && c.UI.Navigation != "top":
 		return fmt.Errorf("无效的导航布局: %q", c.UI.Navigation)
 	}
-	if c.Processing.Enabled {
+	if c.Processing.Enabled || c.Processing.Handoff {
 		if err := c.Processing.Validate(); err != nil {
 			return err
 		}

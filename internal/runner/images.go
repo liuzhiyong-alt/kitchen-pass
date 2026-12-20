@@ -12,9 +12,9 @@ import (
 )
 
 // sendImages 只向当前已验证的本机 T3 上传图片。附件工具不支持请求去重，提交不明时绝不重试。
-func (c *mcpClient) sendImages(ctx context.Context, r TurnRequest, result *TurnResponse) error {
-	if r.ThreadID == "" || r.FreshContext {
-		return errors.New("图片需要已有的续聊会话，请选择同一会话继续对话")
+func (c *mcpClient) sendImages(ctx context.Context, r TurnRequest, args map[string]any, result *TurnResponse) error {
+	if r.FreshContext {
+		return errors.New("固定会话的全新上下文暂不支持图片，请选择续聊或新建会话")
 	}
 	var attachments []map[string]any
 	var pending []string
@@ -54,6 +54,11 @@ func (c *mcpClient) sendImages(ctx context.Context, r TurnRequest, result *TurnR
 		attachments = append(attachments, meta)
 	}
 	pending = nil
+	// 新会话在同一启动请求中携带附件，保留受监督权限、模型、工作区和请求编号。
+	if r.ThreadID == "" {
+		args["attachments"] = attachments
+		return c.tool(ctx, "t3_thread_launch", args, result)
+	}
 	return c.tool(ctx, "t3_thread_send_attachments", map[string]any{"threadId": r.ThreadID, "message": r.Prompt, "attachments": attachments}, result)
 }
 

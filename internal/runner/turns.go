@@ -30,6 +30,16 @@ func (r *T3CodeRunner) RunTurn(ctx context.Context, req TurnRequest) (TurnRespon
 	args := map[string]any{"message": req.Prompt, "clientRequestId": req.RequestID}
 	name := "t3_thread_launch"
 	if req.ThreadID == "" {
+		// 移交仅继承已核验主控的模型，不继承工作树或扩大权限。
+		if req.InheritFrom != "" {
+			source := req
+			source.ThreadID = req.InheritFrom
+			t, err := c.readTarget(ctx, source)
+			if err != nil {
+				return result, err
+			}
+			req.Provider, req.Model = t.ProviderInstanceID, t.Model
+		}
 		if err := addLaunch(args, req); err != nil {
 			return result, err
 		}
@@ -41,7 +51,7 @@ func (r *T3CodeRunner) RunTurn(ctx context.Context, req TurnRequest) (TurnRespon
 		args["threadId"], args["mode"], args["freshContext"] = req.ThreadID, "queue", req.FreshContext
 	}
 	if len(req.Images) > 0 {
-		err = c.sendImages(ctx, req, &result)
+		err = c.sendImages(ctx, req, args, &result)
 	} else {
 		err = c.tool(ctx, name, args, &result)
 	}
@@ -95,13 +105,25 @@ func addLaunch(args map[string]any, req TurnRequest) error {
 
 // checkThread 发送前复核会话归属和原生权限，禁止向已失效的目标或待回答会话追加提问。
 func (c *mcpClient) checkThread(ctx context.Context, req TurnRequest, reading bool) error {
+	t, err := c.readTarget(ctx, req)
+	if err != nil {
+		return err
+	}
+	if !reading && t.PendingRequestCount > 0 {
+		return ErrApprovalRequired
+	}
+	return nil
+}
+
+// readTarget 只允许使用本项目仍可写且权限未变的独立会话。
+func (c *mcpClient) readTarget(ctx context.Context, req TurnRequest) (threadInfo, error) {
 	var data struct{ Thread threadInfo }
 	if err := c.tool(ctx, "t3_thread_read", map[string]any{"threadId": req.ThreadID, "limit": 1, "maxCharsPerItem": 1}, &data); err != nil {
-		return err
+		return threadInfo{}, err
 	}
 	t := data.Thread
 	if t.ThreadID != req.ThreadID || t.ProjectID != req.ProjectID || t.Archived || t.ReadOnly || t.ParentThreadID != "" {
-		return errors.New("目标 T3 会话已失效，请重新绑定")
+		return threadInfo{}, errors.New("目标 T3 会话已失效，请重新绑定")
 	}
 	expected := req.RuntimeMode
 	// 按话题复用的新会话从 Supervised 开始，权限变化后须重新绑定。
@@ -109,12 +131,9 @@ func (c *mcpClient) checkThread(ctx context.Context, req TurnRequest, reading bo
 		expected = "approval-required"
 	}
 	if t.RuntimeMode != expected {
-		return errors.New("T3 会话权限已变更，请重新绑定")
+		return threadInfo{}, errors.New("T3 会话权限已变更，请重新绑定")
 	}
-	if !reading && t.PendingRequestCount > 0 {
-		return ErrApprovalRequired
-	}
-	return nil
+	return t, nil
 }
 
 // replyItem 对应 T3 消息时间线的一段文本，分页截断时禁止发送不完整内容。

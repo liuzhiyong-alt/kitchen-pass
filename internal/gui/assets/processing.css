@@ -33,5 +33,6 @@
 #procDir{display:block;overflow-wrap:anywhere;user-select:text;margin-bottom:9px}
 /* 浮层以变量行居中，避免首尾按钮的长说明超出卡片。 */
 #processing .proc-vars [role=tooltip]{display:none;position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);width:min(340px,100%);padding:8px 10px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;box-shadow:0 3px 12px #0002;font-size:12px;line-height:1.6;pointer-events:none}
-#processing .proc-vars button:hover + span,
+#processing .proc-vars:not(:has(button:focus-visible)) button:hover + span,
+#processing .proc-vars button:focus-visible + span,
 #processing .proc-vars:not(:has(button:hover)) button:focus + span{display:block}

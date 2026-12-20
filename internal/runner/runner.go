@@ -37,6 +37,7 @@ type TurnRequest struct {
 	// Progress 只在取得执行编号或审批状态发生变化时同步调用。
 	Progress                                        func(TurnResponse, bool) error
 	ProjectID, Workspace, Worktree, Provider, Model string
+	InheritFrom                                     string
 	RequestID, RuntimeMode                          string
 	FreshContext                                    bool
 	ThreadID                                        string

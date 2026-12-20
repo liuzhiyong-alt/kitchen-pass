@@ -49,6 +49,10 @@
           <label>模型<select class="inp" id="procModel"></select><small id="procModelStatus" role="status"></small></label>
         </div>
         <small id="procAccess"></small>
+        <div id="procHandoffRow" hidden>
+          <label><input type="checkbox" id="procHandoff">允许主控移交话题</label>
+          <small>主控只回复【移交】时，在同一项目工作副本创建受监督会话。它接手本次提问和后续追问，主控可处理其他话题。本机测试仅试跑主控。</small>
+        </div>
       </div>
       <div class="proc-card">
         <div class="proc-row"><label for="procPrompt"><b>提示词</b>　<small>可选</small></label>
@@ -99,6 +103,8 @@
     const t=thread(), inherit=fixed();
     text('procHint', {topic:'首次提问新建会话，同一话题的追问继续使用它。',new:'每次提问独立处理，会话数量会增加。',continue:'不同提问会共享历史，请只在同一信任范围内使用。',fresh:'保留会话记录，每次提问不继承之前的对话。'}[val('Mode')]);
     field('Target').hidden=!inherit;
+    if(t && t.runtime_mode!=='approval-required')field('Handoff').checked=false;
+    field('HandoffRow').hidden=val('Mode')!=='continue'||t?.runtime_mode!=='approval-required';
     field('Workspace').disabled=field('Model').disabled=inherit;
     if(inherit) {
       field('Workspace').value='inherit';
@@ -183,13 +189,30 @@
       options('Tree',worktrees,val('Tree'),'选择工作副本');
       update();
       notice(projects.length?'更换目标后，已有话题不会自动迁移。':'请先在 T3 创建项目。');
-    } catch(e){if(current===revision){showAuth(original,false);notice(e.status?e.message:'暂时无法读取 T3 项目和会话，请刷新重试。')}}
+    } catch(e){
+      if(current!==revision)return;
+      // 已保存的项目可能被归档，或会话列表暂时超时。仍需允许用户改选其他项目。
+      if(p.project_id){
+        try{
+          const result=await request('t3/catalog?part=targets');
+          if(current!==revision)return;
+          catalog.projects=list(result.projects);
+          options('Project',catalog.projects,val('Project'),'选择项目');
+          showAuth(original,true);
+          notice('当前项目的会话或工作区不可用，请刷新或改选其他项目。');
+          return;
+        }catch{if(current!==revision)return;}
+      }
+      showAuth(original,false);
+      notice(e.status?e.message:'暂时无法读取 T3 项目和会话，请刷新重试。');
+    }
   }
 
   // 下拉框只决定目标，飞书消息内容始终单独传递。
   function draft() {
     const [provider,model]=JSON.parse(val('Model')||'["",""]');
     const p={enabled:field('Enable').checked,strategy:val('Mode'),project_id:val('Project')};
+    if(!field('HandoffRow').hidden && field('Handoff').checked)p.handoff=true;
     if(fixed()) return {...p,thread_id:val('Thread'),runtime_mode:thread()?.runtime_mode||original.processing.runtime_mode};
     const workspace=val('Workspace');
     return {...p,provider,model,workspace,worktree:workspace==='worktree'?val('Base').trim():workspace==='existing_worktree'?val('Tree'):''};
@@ -227,6 +250,7 @@
       original=await request('processing');
       const p=original.processing;
       field('Mode').value=p.strategy;
+      field('Handoff').checked=!!p.handoff;
       field('Workspace').value=p.workspace||'root';
       field('Base').value=p.workspace==='worktree'?p.worktree:'';
       field('Prompt').value=original.prompt;
@@ -251,8 +275,8 @@
     const query=val('Find'+key).trim().toLowerCase();
     for(const opt of field(key).options)opt.hidden=!!opt.value&&!opt.title.toLowerCase().includes(query);
   };
-  field('Project').onchange=()=>loadCatalog({...draft(),thread_id:'',worktree:'',provider:'',model:''});
-  for(const key of ['Mode','Thread','Workspace'])field(key).onchange=update;
+  field('Project').onchange=()=>{field('Handoff').checked=false;return loadCatalog({...draft(),thread_id:'',worktree:'',provider:'',model:''});};
+  for(const key of ['Mode','Thread','Workspace'])field(key).onchange=()=>{if(key!=='Workspace')field('Handoff').checked=false;update()};
   for(const key of ['Cancel','Close'])field(key).onclick=()=>dialog.close();
   for(const btn of dialog.querySelectorAll('[data-var]'))btn.onclick=()=>{
     const el=field('Prompt');

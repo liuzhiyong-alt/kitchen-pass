@@ -16,6 +16,7 @@ description: 通过本机 Kitchen Pass MCP 检查连接、预配 T3 会话和飞
 
 - `listening` 开关飞书监听。开启前检查已有应用、完整模式和允许的群。
 - `processing` 整体替换。固定会话使用 `enabled=true`、`strategy=continue` 或 `fresh`、`project_id`、`thread_id` 和目录中的 `runtime_mode`。新会话用 `topic` 或 `new`、`workspace=root`、`runtime_mode=approval-required`，按需一起传 `provider` 和 `model`。
+- 仅在用户明确希望主控分派时，给 `continue` 且 `runtime_mode=approval-required` 的目标传 `handoff=true`。它允许主控单独回复「【移交】」，交给同项目工作副本的独立受监督会话。其他话题仍可找主控。不能指定任意子会话或自动提高权限。仅要多话题并行时优先选 `topic`。
 - `prompt` 为附加提示词，空字符串清空。`max_bot_turns` 为 1 到 100 的整数，`timeout_seconds` 以秒计。
 - `groups` 为已有群的 `id`、`enabled` 对象数组。`members` 为完整成员数组，每项提供 `name` 和已核实的身份、别名。带 `id` 替换该成员，省略 `id` 新增。`remove_member_ids` 列出明确删除的成员。
 

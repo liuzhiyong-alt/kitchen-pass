@@ -1,0 +1,176 @@
+2026-12-20 | Codex kp-20261220-routing | 隔离 T3，飞书入站由测试驱动，无发送器
+=== RUN   TestIsolatedBridge
+    processing_test.go:92: 会话策略验证通过 topic
+    processing_test.go:92: 会话策略验证通过 topic
+    processing_test.go:92: 会话策略验证通过 continue
+    processing_test.go:92: 会话策略验证通过 fresh
+    processing_test.go:92: 会话策略验证通过 new
+    processing_test.go:92: 会话策略验证通过 new
+--- PASS: TestIsolatedBridge (38.80s)
+PASS
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	39.766s
+=== RUN   TestIsolatedParallel
+=== RUN   TestIsolatedParallel/topic
+=== RUN   TestIsolatedParallel/new
+--- PASS: TestIsolatedParallel (13.51s)
+    --- PASS: TestIsolatedParallel/topic (6.02s)
+    --- PASS: TestIsolatedParallel/new (7.49s)
+PASS
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	13.980s
+=== RUN   TestIsolatedHandoff
+    processing_test.go:136: 追问归属及独立上下文正确 a
+    processing_test.go:136: 追问归属及独立上下文正确 b
+--- PASS: TestIsolatedHandoff (28.31s)
+=== RUN   TestIsolatedHandoff
+    processing_test.go:136: 追问归属及独立上下文正确 b
+    processing_test.go:136: 追问归属及独立上下文正确 a
+--- PASS: TestIsolatedHandoff (29.01s)
+PASS
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	57.799s
+go test -count=1 -race ./...
+ok  	github.com/liuzhiyong-alt/kitchen-pass	4.458s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/build/icons	3.768s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	7.280s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/appdir	3.928s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/autostart	6.317s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/bridge	8.061s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/config	6.331s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/desktop	5.041s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/feishu	3.216s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/gui	4.199s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/mcpserver	4.089s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/runner	9.002s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/singleinstance	4.138s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/store	3.152s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/update	4.690s
+go vet ./... exit 0
+--- PASS: TestTopicRouting (0.61s)
+    --- PASS: TestTopicRouting/topic (0.07s)
+    --- PASS: TestTopicRouting/new (0.06s)
+    --- PASS: TestTopicRouting/continue (0.18s)
+    --- PASS: TestTopicRouting/fresh (0.20s)
+    --- PASS: TestTopicRouting/handoff (0.09s)
+--- PASS: TestCatalogModelTimeout (4.00s)
+--- PASS: TestPendingChildProgress (0.00s)
+--- PASS: TestAgentImportGroup (0.06s)
+--- PASS: TestAgentImportSelection (0.06s)
+--- PASS: TestAgentImportCombined (0.04s)
+--- PASS: TestCatalogValidation (0.02s)
+  ✔ 外链仅请求打开飞书开放平台 (76.247791ms)
+  ✔ 项目、模型、移交开关与变量说明 (481.893458ms)
+ℹ tests 46
+ℹ suites 0
+ℹ pass 46
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 23691.285625
+HTTP 200 /api/mcp/status
+实际监听端口切换通过
+应用退出状态 0
+--- PASS: TestWindowsIcon (0.00s)
+--- PASS: TestMacIcon (0.00s)
+Mac 18900 目录与 MCP 只读核验
+status [('listening', True), ('feishu_connected', True), ('t3_connected', True), ('t3_ready', True), ('pending', 0), ('active', 0)]
+projects 30 threads 7 models 33 match True
+projects 30 threads 7 models 33 match True
+enabled 0 automatic False
+mcp tools 11
+disabled import rejected True None
+codesign --verify --strict OK
+config.json: OK
+Mac 真实飞书群预览。先暂停监听，暂时启用测试群，预览后先关闭群再恢复监听。
+group [('user_count', 11), ('selected_count', 11), ('added_count', 10), ('skipped_count', 1), ('bot_count', 3)] revision True
+one [('user_count', 11), ('selected_count', 1), ('added_count', 0), ('skipped_count', 1), ('bot_count', 3)] revision True
+members unchanged
+Mac 原生外链请求（默认浏览器原已在前台，仅证明系统调用成功）
+Kitchen Pass desktop open: 200 true
+default browser activated: true previously active: true
+复核修正后，真实隔离 T3 新会话图片、完整主控移交和图片请求
+=== RUN   TestIsolatedLaunchImage
+--- PASS: TestIsolatedLaunchImage (14.96s)
+PASS
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/runner	15.395s
+=== RUN   TestIsolatedHandoff
+    processing_test.go:140: 追问归属及独立上下文正确 a
+    processing_test.go:140: 追问归属及独立上下文正确 b
+    processing_test.go:164: 主控和独立会话均接收图片，移交后识别正确
+--- PASS: TestIsolatedHandoff (39.44s)
+PASS
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	39.921s
+修正后 go test -race -count=1 ./... 及 go vet ./... 退出码均为 0
+ok  	github.com/liuzhiyong-alt/kitchen-pass	3.604s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/build/icons	3.103s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	8.344s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/appdir	1.929s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/autostart	2.708s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/bridge	8.158s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/config	2.519s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/desktop	4.106s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/feishu	5.102s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/gui	6.515s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/mcpserver	5.820s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/runner	11.062s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/singleinstance	6.008s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/store	5.191s
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/update	7.399s
+--- PASS: TestTopicRouting (0.65s)
+    --- PASS: TestTopicRouting/topic (0.09s)
+    --- PASS: TestTopicRouting/new (0.10s)
+    --- PASS: TestTopicRouting/continue (0.19s)
+    --- PASS: TestTopicRouting/fresh (0.18s)
+    --- PASS: TestTopicRouting/handoff (0.08s)
+--- PASS: TestHandoffRestrictions (0.06s)
+--- PASS: TestHandoffRestore (0.23s)
+    --- PASS: TestHandoffRestore/resume (0.09s)
+    --- PASS: TestHandoffRestore/changed (0.07s)
+    --- PASS: TestHandoffRestore/dispatching (0.06s)
+--- PASS: TestCatalogModelTimeout (4.01s)
+--- PASS: TestCatalogParentDeadline (0.40s)
+--- PASS: TestPendingChildProgress (0.00s)
+--- PASS: TestAgentImportGroup (0.06s)
+--- PASS: TestAgentImportSelection (0.08s)
+--- PASS: TestAgentImportCombined (0.07s)
+--- PASS: TestCatalogValidation (0.04s)
+  ✔ 外链仅请求打开飞书开放平台 (67.17ms)
+  ✔ 主控改权后清除移交选择 (165.303333ms)
+  ✔ 项目、模型、移交开关与变量说明 (698.095208ms)
+ℹ tests 47
+ℹ suites 0
+ℹ pass 47
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 26525.207666
+HTTP 200 /api/mcp/status
+实际监听端口切换通过
+应用退出状态 0
+--- PASS: TestWindowsIcon (0.00s)
+--- PASS: TestMacIcon (0.00s)
+Mac 再次安装后
+status [('listening', True), ('feishu_connected', True), ('t3_connected', True), ('t3_ready', True), ('pending', 0), ('active', 0)]
+projects 30 threads 7 models 33 match True
+projects 30 threads 7 models 33 match True
+enabled 0 automatic False
+mcp tools 11
+disabled import rejected True None
+config.json: OK
+codesign --verify --strict OK
+=== RUN   TestIsolatedParallel
+=== RUN   TestIsolatedParallel/topic
+=== RUN   TestIsolatedParallel/new
+--- PASS: TestIsolatedParallel (14.85s)
+    --- PASS: TestIsolatedParallel/topic (7.64s)
+    --- PASS: TestIsolatedParallel/new (7.21s)
+=== RUN   TestIsolatedBridge
+    processing_test.go:96: 会话策略验证通过 topic
+    processing_test.go:96: 会话策略验证通过 topic
+    processing_test.go:96: 会话策略验证通过 continue
+    processing_test.go:96: 会话策略验证通过 fresh
+    processing_test.go:96: 会话策略验证通过 new
+    processing_test.go:96: 会话策略验证通过 new
+--- PASS: TestIsolatedBridge (29.39s)
+PASS
+ok  	github.com/liuzhiyong-alt/kitchen-pass/internal/app	44.498s

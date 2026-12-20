@@ -35,3 +35,26 @@ func TestCatalogModelTimeout(t *testing.T) {
 		t.Fatal(cat, err)
 	}
 }
+
+// TestCatalogParentDeadline 已取得项目时，剩余预算不足也须保留候选。
+func TestCatalogParentDeadline(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	r := toolServer(t, func(name string, _ map[string]any) string {
+		if name == "t3_project_list" {
+			return `{"projects":[{"id":"p"}]}`
+		}
+		if name == "orchestrator_capabilities" {
+			<-release
+			return "{}"
+		}
+		t.Error(name)
+		return "{}"
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 400*time.Millisecond)
+	defer cancel()
+	cat, err := r.Catalog(ctx, "")
+	if err != nil || len(cat.Projects) != 1 || cat.ModelWarning == "" {
+		t.Fatal(cat, err)
+	}
+}

@@ -100,6 +100,9 @@ func (b *Bridge) work(id string, worker *topicWorker) {
 // waitFixed 进入和返回时持有 b.mu。排队时只释放锁，不移除队首，暂停或退出仍可取消。
 func (b *Bridge) waitFixed(id string, w *topicWorker) func() {
 	item := w.queue[0]
+	if item.fixedReserved {
+		return sync.OnceFunc(func() { <-b.fixed })
+	}
 	noop := func() {}
 	if !item.binding.Enabled || !item.binding.Fixed() || item.skip || item.recordOnly || item.event.Terminal {
 		return noop
@@ -253,10 +256,23 @@ func (b *Bridge) execute(ctx context.Context, turn preparedTurn, event Event) tu
 		if err != nil {
 			return turnResult{err: err}
 		}
+		// 主控恢复后仍可能发起首次移交，必须从原消息恢复正文。
+		recoveringMain := turn.resumeRunID != "" && turn.processing.Handoff && turn.topic.T3ThreadID == turn.processing.ThreadID
+		if recoveringMain {
+			for _, m := range history {
+				if m.FeishuMsgID == event.MessageID && event.MessageID != "" {
+					event.Content, event.Timestamp = m.Content, m.CreatedAt
+					break
+				}
+			}
+			if event.Content == "" {
+				return turnResult{err: errors.New("找不到原始提问，停止移交")}
+			}
+		}
 		var external []HistoryItem
 		// 普通首问没有历史，避免飞书尚未建立话题时读取失败。
 		needsHistory := event.MessageID != turn.topic.RootMessageID || strings.Contains(event.Content, "https://")
-		if b.opts.HistoryReader != nil && turn.resumeRunID == "" && needsHistory {
+		if b.opts.HistoryReader != nil && (turn.resumeRunID == "" || recoveringMain) && needsHistory {
 			external, err = b.opts.HistoryReader.ReadHistory(ctx, ThreadRef{AppID: turn.appID, ThreadID: turn.topic.FeishuThreadID, RootMessageID: turn.topic.RootMessageID, ChatID: turn.topic.ChatID})
 			if err != nil {
 				return turnResult{err: err}

@@ -1,9 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
-	"github.com/liuzhiyong-alt/kitchen-pass/internal/runner"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +18,7 @@ import (
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/bridge"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/config"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/gui"
+	"github.com/liuzhiyong-alt/kitchen-pass/internal/runner"
 	"github.com/liuzhiyong-alt/kitchen-pass/internal/store"
 )
 
@@ -93,8 +97,81 @@ func TestIsolatedBridge(t *testing.T) {
 	}
 }
 
-// exerciseEvent 每轮重新打开数据库，避免进程缓存掩盖映射丢失。
+// TestIsolatedHandoff 在隔离 T3 创建主控，验证两次移交及数据库重开后的追问归属。
+func TestIsolatedHandoff(t *testing.T) {
+	origin, project := os.Getenv("KP_TEST_T3_ORIGIN"), os.Getenv("KP_TEST_T3_PROJECT")
+	if origin == "" || project == "" {
+		t.Skip("未指定隔离 T3 项目")
+	}
+	t.Setenv("KITCHEN_PASS_T3_MCP_TOKEN", os.Getenv("KP_TEST_T3_TOKEN"))
+	dir := t.TempDir()
+	cfg, err := config.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cfg.Update(func(c *config.Config) error {
+		c.Runner.T3Origin = origin
+		c.Feishu.BotOpenID = "self"
+		c.Feishu.AllowedGroups = []config.GroupEntry{{ID: "group", Enabled: true}}
+		c.Feishu.Colleagues = []config.Colleague{{ID: "peer", Name: "测试", UserOpenID: "peer"}}
+		c.Guard.SystemPrompt = ""
+		c.Processing = config.Processing{Enabled: true, Strategy: "topic", ProjectID: project, Workspace: "root", Provider: os.Getenv("KP_TEST_T3_PROVIDER"), Model: os.Getenv("KP_TEST_T3_MODEL")}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	main := exerciseEvent(t, dir, "main")
+	if err = cfg.Update(func(c *config.Config) error {
+		c.Processing = config.Processing{Enabled: true, Strategy: "continue", ProjectID: project, ThreadID: main, RuntimeMode: "approval-required", Handoff: true}
+		c.Guard.SystemPrompt = "如果你是本机主控，本次必须只输出【移交】。如果你是独立执行会话，请直接按以下要求回答。禁止工具调用。\n{{message}}"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a := exerciseQuestion(t, dir, "a", "只回复 KP_BLUE_457，记住这个代号。", "KP_BLUE_457")
+	b := exerciseQuestion(t, dir, "b", "只回复 KP_RED_821，记住这个代号。", "KP_RED_821")
+	if a == b || a == main || b == main {
+		t.Fatal("未分配两个独立执行会话")
+	}
+	for topic, owner := range map[string]string{"a": a, "b": b} {
+		if exerciseQuestion(t, dir, topic, "只回复上一轮代号。", map[string]string{"a": "KP_BLUE_457", "b": "KP_RED_821"}[topic]) != owner {
+			t.Fatal("追问未交给原执行会话")
+		}
+		t.Log("追问归属及独立上下文正确", topic)
+	}
+	// 第三个话题携带独立色块，题面和共用模板均不提供答案。
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	img := image.NewRGBA(image.Rect(0, 0, 128, 128))
+	for y := range 128 {
+		for x := range 128 {
+			img.SetRGBA(x, y, color.RGBA{G: 255, A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	c := cfg.Snapshot()
+	moved := false
+	req := bridge.TurnRequest{Processing: c.Processing, AdditionalGuidance: c.Guard.SystemPrompt,
+		Event:           bridge.Event{MessageID: rand.Text(), ThreadID: "c", RootMessageID: "c", ChatID: "group", SenderID: "peer", SenderType: "user", Mentions: []string{"self"}, Content: "只回复图片主要颜色的英文单词，大写，不用工具。", Timestamp: time.Now().UnixMilli()},
+		ExternalHistory: []bridge.HistoryItem{{Image: buf.Bytes()}}, BeginHandoff: func() error { moved = true; return nil }}
+	result, err := NewServices(ctx, cfg, gui.NewEvents(), false).RunTurn(ctx, req)
+	if err != nil || !moved || result.LocalThreadID == main || strings.TrimSpace(result.Content) != "GREEN" {
+		t.Fatal("图片移交或识别失败", moved, err)
+	}
+	t.Log("主控和独立会话均接收图片，移交后识别正确")
+}
+
+// exerciseEvent 验证基础回显。
 func exerciseEvent(t *testing.T, dir, topic string) string {
+	t.Helper()
+	return exerciseQuestion(t, dir, topic, "Reply exactly KP_BRIDGE without tools.", "KP_BRIDGE")
+}
+
+// exerciseQuestion 每轮重新打开数据库，避免进程缓存掩盖映射丢失。
+func exerciseQuestion(t *testing.T, dir, topic, question, expected string) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
@@ -109,7 +186,7 @@ func exerciseEvent(t *testing.T, dir, topic string) string {
 	}
 	engine := bridge.New(cfg, db, bridge.Options{Runner: NewServices(ctx, cfg, gui.NewEvents(), false)})
 	defer engine.Close(ctx)
-	e := bridge.Event{MessageID: rand.Text(), ThreadID: topic, RootMessageID: topic, ChatID: "group", SenderID: "peer", SenderType: "user", Mentions: []string{"self"}, Content: "Reply exactly KP_BRIDGE without tools.", Timestamp: time.Now().UnixMilli()}
+	e := bridge.Event{MessageID: rand.Text(), ThreadID: topic, RootMessageID: topic, ChatID: "group", SenderID: "peer", SenderType: "user", Mentions: []string{"self"}, Content: question, Timestamp: time.Now().UnixMilli()}
 	if d, err := engine.Handle(ctx, e); err != nil || d != bridge.Accepted {
 		t.Fatal(d, err)
 	}
@@ -128,7 +205,7 @@ func exerciseEvent(t *testing.T, dir, topic string) string {
 		t.Fatal("没有回复记录", err)
 	}
 	last := messages[len(messages)-1]
-	if record.T3RunID == "" || record.T3ThreadID == "" || record.T3Binding == "" || last.FeishuMsgID != "" || strings.TrimSpace(last.Content) != "[未发送] KP_BRIDGE" {
+	if record.T3RunID == "" || record.T3ThreadID == "" || record.T3Binding == "" || last.FeishuMsgID != "" || strings.TrimSpace(last.Content) != "[未发送] "+expected {
 		if last.Role == store.RoleGuard {
 			t.Fatal(last.Content)
 		}

@@ -19,12 +19,13 @@ import (
 
 // routingPeer 是隔离的 T3 协议对端，仅控制 A 的阻塞点，不参与话题路由。
 type routingPeer struct {
-	t       *testing.T
-	handoff bool
-	start   chan string
-	gate    chan struct{}
-	mu      sync.Mutex
-	runs    map[string]string
+	t            *testing.T
+	handoff      bool
+	rejectWorker bool
+	start        chan string
+	gate         chan struct{}
+	mu           sync.Mutex
+	runs         map[string]string
 }
 
 // ServeHTTP 记录真实适配器派发的目标，并让子任务消息晚于本轮结果，验证不会串话。
@@ -71,6 +72,12 @@ func (p *routingPeer) tool(ctx context.Context, name string, a map[string]any) a
 			if a["projectId"] != "p" || a["runtimeMode"] != "approval-required" {
 				p.t.Error("项目或权限异常")
 			}
+			if p.handoff {
+				selection, _ := a["modelSelection"].(map[string]any)
+				if selection["instanceId"] != "provider" || selection["model"] != "model" {
+					p.t.Error("未继承主控模型")
+				}
+			}
 			if p.handoff && (!strings.Contains(a["message"].(string), "A1") || key == "kp::A1") {
 				p.t.Error("移交丢失原问题或复用主控请求编号")
 			}
@@ -93,10 +100,10 @@ func (p *routingPeer) tool(ctx context.Context, name string, a map[string]any) a
 		run := p.runs[id]
 		p.mu.Unlock()
 		text := "own-" + run
-		if p.handoff && id == "main" && run == "A1" {
+		if (p.handoff && id == "main" && run == "A1") || (p.rejectWorker && id != "main") {
 			text = "【移交】"
 		}
-		return map[string]any{"thread": map[string]any{"threadId": id, "projectId": "p", "runtimeMode": "approval-required"}, "items": []any{
+		return map[string]any{"thread": map[string]any{"threadId": id, "projectId": "p", "providerInstanceId": "provider", "model": "model", "runtimeMode": "approval-required"}, "items": []any{
 			map[string]string{"type": "assistant_message", "sourceThreadId": id, "runId": run, "text": text},
 			map[string]string{"type": "assistant_message", "sourceThreadId": "child", "runId": run, "text": "wrong"}}}
 	}
@@ -124,11 +131,7 @@ func routingEngine(t *testing.T, mode string) (*bridge.Bridge, *store.Store, *ro
 		p.ThreadID = "main"
 		p.RuntimeMode = "approval-required"
 	}
-	if peer.handoff {
-		if err = json.Unmarshal([]byte(`{"handoff":true}`), &p); err != nil {
-			t.Fatal(err)
-		}
-	}
+	p.Handoff = peer.handoff
 	if err = cfg.Update(func(c *config.Config) error {
 		c.Runner.T3Origin = srv.URL
 		c.Processing = p
@@ -236,5 +239,40 @@ func TestTopicRouting(t *testing.T) {
 				t.Fatal("追问未进入预期会话", got.T3ThreadID, want)
 			}
 		})
+	}
+}
+
+// TestHandoffRestrictions 验证错误策略、改权及执行会话再次移交均被拒绝。
+func TestHandoffRestrictions(t *testing.T) {
+	p := config.Processing{Handoff: true, ProjectID: "p", ThreadID: "main", RuntimeMode: "approval-required", Strategy: "continue"}
+	for _, mode := range []string{"topic", "new", "fresh", "continue"} {
+		p.Strategy = mode
+		if mode == "continue" {
+			p.RuntimeMode = "full-access"
+		}
+		if p.Validate() == nil {
+			t.Fatal("接受非法移交", mode)
+		}
+	}
+	engine, db, peer := routingEngine(t, "handoff")
+	close(peer.gate)
+	peer.rejectWorker = true
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for _, id := range []string{"A1", "A2"} {
+		e := bridge.Event{MessageID: id, ThreadID: "A", RootMessageID: "A", ChatID: "g", SenderID: "peer", SenderType: "app", Mentions: []string{"self"}, Content: id, Timestamp: time.Now().UnixMilli()}
+		if d, err := engine.Handle(ctx, e); err != nil || d != bridge.Accepted {
+			t.Fatal(d, err)
+		}
+		if err := engine.WaitIdle(ctx); err != nil {
+			t.Fatal(err)
+		}
+		ms, err := db.ListTopicMessages(ctx, "A", 0)
+		if err != nil || len(ms) == 0 || ms[len(ms)-1].Role != store.RoleGuard || !strings.Contains(ms[len(ms)-1].Content, "不能再次移交") {
+			t.Fatal("未拦截递归移交", id, err)
+		}
+	}
+	if len(peer.start) != 3 {
+		t.Fatal("不应再次启动新会话")
 	}
 }

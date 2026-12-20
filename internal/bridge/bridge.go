@@ -29,13 +29,14 @@ type Bridge struct {
 
 // queuedEvent 保存已验证的事件及暂停时标记的不可执行状态。
 type queuedEvent struct {
-	resume     *store.ThreadMapping
-	deadline   int64
-	appID      string
-	binding    config.Processing
-	event      Event
-	skip       bool
-	recordOnly bool
+	fixedReserved bool
+	resume        *store.ThreadMapping
+	deadline      int64
+	appID         string
+	binding       config.Processing
+	event         Event
+	skip          bool
+	recordOnly    bool
 }
 
 // topicWorker 仅在含有待执行或正在执行的事件时存在。

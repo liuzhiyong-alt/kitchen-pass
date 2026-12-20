@@ -42,3 +42,7 @@ ts	phase	decision	why	evidence	result
 2026-12-20T18:25:42+0800	review	补齐本轮标识及后续实测证据	早期临时记录未覆盖最后修复	Codex kitchen-pass-20261220-180308,docs/evidence/desktop-agent-20261220.txt	覆盖第 36 至 41 行涉及的实机回填、拒绝、程序备份、资源和最终回归
 2026-12-20T18:25:42+0800	fix	拆开自动执行和反馈收取，批量成员改用随机编号	默认关闭自动处理时有效反馈被忽略，时钟不能保证同批唯一	internal/bridge/completion_test.go,internal/gui/agent_test.go	仅监听先复现再修复，50 人批量保存与全量回归通过
 2026-12-20T18:26:21+0800	verify	核对拒绝回执和待办，不隐藏历史	同一面板保留最近回执	scripts/native-smoke.mjs:82-98,docs/ACCEPTANCE.md	Windows 原生回归退出 0，双端已装 079aa36 对应程序，未外发或发布
+2026-12-20T19:09:03+0800	start	接续 2026-12-20T18:03:08+0800 至 2026-12-20T18:26:21+0800 的桌面验收（本组三行同刻补录），基线 cf0ce4c	合并用户反馈与两种可选分派场景	Codex kp-20261220-routing	沿用开发分支，不发布
+2026-12-20T19:09:03+0800	route	仅受监督续聊可选择移交，同项目独立会话承接	普通子任务不能成为任意消息目标，主控指令曾被执行会话重复	internal/app/processing_test.go TestIsolatedHandoff,docs/evidence/routing-20261220.txt	拆开模板与原始问题后两次通过
+2026-12-20T19:09:03+0800	verify	分别核验并行、消息归属、导入和桌面反馈	避免用启动顺序或模拟名单代替真实送达证明	docs/evidence/routing-20261220.txt	15 包竞态、46 项 Node、隔离 T3 与 Mac 目录检查通过
+2026-12-20T19:21:35+0800	fix	新会话启动请求直接携带图片，改权清除移交，目录保留已返回目标	跨厂商审查指出首图无法启动及过期选项，隔离 T3 已复现	docs/evidence/routing-20261220.txt	真实 T3 首图和移交识别通过，补测恢复、二次移交与超时，最新 47 项 Node 全通过

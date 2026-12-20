@@ -26,6 +26,8 @@ const update = {current_version:'1.0.0',new_version:'',status:'latest',progress:
 const requests = [];
 const clients = new Set();
 let failGet = '';
+let runtimeMode='approval-required';
+let failModels = false;
 let slowWrite = false;
 let slowFeishu = false;
 
@@ -50,6 +52,14 @@ async function serve(req,res) {
     try {res.writeHead(200,{'Content-Type':types[file.split('.').pop()]});res.end(await readFile(assetDir ? join(assetDir,file) : new URL(file,assets)));} catch {res.end();} return;
   }
   requests.push({path,method:req.method,body});
+  if(path==='/api/app/open')return json({opened:true});
+  if(path==='/api/processing')return json({t3_saved:true,processing:{strategy:'continue',thread_id:'main',project_id:'p',runtime_mode:'approval-required'},prompt:''});
+  if(path==='/api/t3/catalog'){
+    const query=new URL(req.url,'http://localhost').searchParams;
+    if(query.get('part')==='models')return failModels?json({error:'timeout'},503):json({models:[{id:'m',provider:'test',name:'Model'}]});
+    if(query.get('project')==='old')return json({error:'missing'},409);
+    return json({projects:[{id:'p',name:'项目'},{id:'old',name:'归档'}],threads:[{id:'main',runtime_mode:runtimeMode}],worktrees:[]});
+  }
   const data = {'/api/overview':overview,'/api/topics':[topic,other],'/api/feishu':feishu,'/api/settings':settings,'/api/mcp/status':mcp,'/api/update/status':update,'/api/topics/topic%2Ftest/messages':[{role:'peer-human',sender_name:'成员甲',content:fixture,created_at:1700000000}]};
   if (req.method === 'GET' && path === '/api/feishu' && slowFeishu) await delay(500);
   if (req.method === 'GET' && path === failGet) return json({error:'测试读取失败'},503);
@@ -258,6 +268,53 @@ test('UI 审计：本地契约浏览器回归', {timeout:180000}, async t => {
   await issue('UI-10 最小窗口长 ID 不挤压姓名和操作列，完整 ID 可查看',async()=>{await view('feishu');await send('Emulation.setDeviceMetricsOverride',{width:800,height:540,deviceScaleFactor:1,mobile:false});await delay(200);const geometry=await evaluate(`(()=>{const wrap=document.querySelector('#teamTableWrap');const name=wrap.querySelector('tbody td b').getBoundingClientRect();const last=wrap.querySelector('tbody td:last-child').getBoundingClientRect();const code=wrap.querySelector('tbody td:nth-child(3) code');return {nameWidth:name.width,right:last.right,wrapRight:wrap.getBoundingClientRect().right,title:code.title,id:code.textContent}})()`);assert.ok(geometry.nameWidth>=35&&geometry.right<=geometry.wrapRight+2,JSON.stringify(geometry));assert.equal(geometry.title,geometry.id);await screenshot('audit-team-long-id');});
   await issue('UI-11 焦点中的非法端口有恢复或明确非法标识',async()=>{await view('mcp');await evaluate('document.querySelector("#mcpPort").focus()');await setInput('#mcpPort','65536');await waitText('#toast','65535');assert.ok(await evaluate(`(()=>{const i=document.querySelector('#mcpPort');return i.value==='18900'||i.getAttribute('aria-invalid')==='true'})()`));assert.equal(mcp.port,18900);});
   await issue('UI-12 未配置飞书有就地配置入口',async()=>{feishu.has_secret=false;overview.feishu_connected=false;emit('status.changed');await waitText('#credentialStatus','未配置');assert.ok(await evaluate('[...document.querySelectorAll("#rowFeishu button")].some(b=>/配置|凭证/.test(b.textContent))'));});
+  await issue('外链仅请求打开飞书开放平台',async()=>{
+    await view('feishu');await click('#editFeishuBtn');await click('#feishuPlatform');
+    await until(()=>requests.some(r=>r.path==='/api/app/open'&&r.body.target==='feishu'),'打开系统浏览器');
+  });
+  await issue('主控改权后清除移交选择',async()=>{
+    await view('feishu');await click('[data-action="processing"]');
+    await waitText('#procAccess','Supervised');
+    await click('#procHandoff');
+    assert.ok(await evaluate('document.querySelector("#procHandoff").checked'));
+    try{
+      runtimeMode='full-access';
+      await click('#procRefresh');await waitText('#procAccess','完全访问');
+      assert.equal(await visible('#procHandoffRow'),false);
+      assert.equal(await evaluate('document.querySelector("#procHandoff").checked'),false);
+    }finally{runtimeMode='approval-required';}
+    await click('#procClose');
+  });
+  await issue('项目、模型、移交开关与变量说明',async()=>{
+    await view('feishu');await click('[data-action="processing"]');
+    await waitText('#procAccess','Supervised');
+    assert.ok(await visible('#procHandoffRow'));
+    await click('#procHandoff');
+    const select=(id,value)=>evaluate(`{const el=document.getElementById("${id}");el.value="${value}";el.dispatchEvent(new Event("change"))}`);
+    await select('procMode','topic');
+    assert.equal(await visible('#procHandoffRow'),false);
+    await waitText('#procModel','Model');
+    await evaluate('document.querySelector("#procModel").selectedIndex=1');
+    failModels=true;
+    try{
+      await click('#procRefresh');await waitText('#procModelStatus','暂时');
+      assert.equal(await evaluate('document.querySelector("#procModel").selectedIndex'),1);
+      await select('procProject','old');await waitText('#procNotice','改选');
+      await select('procProject','p');await waitText('#procNotice','更换目标');
+      await waitText('#procStatus','已连接');
+    }finally{failModels=false;}
+    for(const key of ['message','sender','group','topic','history','time']){
+      const pos=await evaluate(`(()=>{const el=document.querySelector('[data-var="${key}"]');el.scrollIntoView({block:"center"});const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',...pos});
+      await until(()=>visible('#tip-'+key),'悬停说明 '+key);
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+      await evaluate(`document.querySelector('[data-var="${key}"]').focus()`);
+      assert.ok(await visible('#tip-'+key),key);
+      await click('[data-var="'+key+'"]');
+    }
+    assert.equal(await evaluate('document.querySelector("#procPrompt").value'),'{{message}}{{sender}}{{group}}{{topic}}{{history}}{{time}}');
+    await click('#procClose');
+  });
   await issue('UI-13 草稿测试流程明确，不连接真实飞书',async()=>{await view('feishu');await click('#editFeishuBtn');await setInput('#fmAppId','cli_draft');await setInput('#fmSecret','fixture-secret');const n=requests.filter(r=>r.path==='/api/feishu/test').length;await click('#fmTestBtn');await delay(300);assert.equal(requests.filter(r=>r.path==='/api/feishu/test').length,n,'未保存草稿不得测试已保存凭证');assert.match(await txt('#fmTestHint'),/先保存/);});
   await issue('UI-14 更换应用必须输入新密钥，保存不影响提示词',async()=>{
     await view('feishu');await click('#editFeishuBtn');await setInput('#fmAppId','cli_changed');

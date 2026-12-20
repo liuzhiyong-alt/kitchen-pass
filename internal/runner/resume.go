@@ -35,8 +35,8 @@ func (c *mcpClient) awaitReply(ctx context.Context, result TurnResponse, req Tur
 	}
 	for {
 		var wait struct {
-			ThreadID, RunID, Status string
-			TimedOut                bool
+			ThreadID, RunID, Status       string
+			TimedOut, HasPendingChildRuns bool
 		}
 		if err := c.tool(ctx, "t3_thread_wait", args, &wait); err != nil {
 			return "", err
@@ -71,6 +71,10 @@ func (c *mcpClient) awaitReply(ctx context.Context, result TurnResponse, req Tur
 			}
 		}
 		if wait.Status == "completed" {
+			// 不能把派单进度误发为最终回复，也不能冒领其他轮次的结果。
+			if wait.HasPendingChildRuns {
+				return "", errors.New("主控仍有子任务，已停止发送进度。需要独立接手时请使用话题移交")
+			}
 			if req.ThreadID != "" && req.Progress != nil {
 				if err := c.checkThread(ctx, req, true); err != nil {
 					return "", err

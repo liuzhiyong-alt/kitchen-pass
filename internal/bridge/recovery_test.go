@@ -214,3 +214,70 @@ func TestDispatchUnknown(t *testing.T) {
 		t.Fatal(rows)
 	}
 }
+
+// TestHandoffRestore 在主控确认轮次后退出，核对恢复、提示词变更和已开始移交三条路径。
+func TestHandoffRestore(t *testing.T) {
+	for _, mode := range []string{"resume", "changed", "dispatching"} {
+		t.Run(mode, func(t *testing.T) {
+			r := safeRunner()
+			r.caps.NativeT3 = true
+			b, cfg, db := fixture(t, bridge.Options{Runner: r})
+			if err := cfg.Update(func(c *config.Config) error {
+				c.Processing = config.Processing{Enabled: true, Handoff: true, Strategy: "continue", ProjectID: "p", ThreadID: "main", RuntimeMode: "approval-required"}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			ev := event("origin", "topic", "user")
+			ready := make(chan struct{})
+			res := bridge.TurnResponse{LocalThreadID: "main", RunID: "r", Binding: "binding"}
+			r.run = func(ctx context.Context, req bridge.TurnRequest) (bridge.TurnResponse, error) {
+				if err := req.Progress(res, false); err != nil {
+					t.Error(err)
+				}
+				if mode == "dispatching" {
+					if err := req.BeginHandoff(); err != nil {
+						t.Error(err)
+					}
+				}
+				close(ready)
+				<-ctx.Done()
+				return res, ctx.Err()
+			}
+			handle(t, b, ev, bridge.Accepted)
+			receive(t, ready)
+			if err := b.Close(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "changed" {
+				if err := cfg.Update(func(c *config.Config) error { c.Guard.SystemPrompt = "已变化"; return nil }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r.run = func(ctx context.Context, req bridge.TurnRequest) (bridge.TurnResponse, error) {
+				if mode != "resume" || req.ResumeRunID != "r" || req.Event.Content != ev.Content || req.Event.Timestamp != ev.Timestamp {
+					t.Error("恢复目标或原文不匹配")
+				}
+				if err := req.BeginHandoff(); err != nil {
+					t.Error(err)
+				}
+				child := bridge.TurnResponse{LocalThreadID: "worker", RunID: "next", Binding: "binding", Content: "已完成"}
+				return child, req.Progress(child, false)
+			}
+			next := bridge.New(cfg, db, bridge.Options{Runner: r})
+			defer next.Close(t.Context())
+			if err := next.RestorePending(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			idle(t, next)
+			row := thread(t, db, "topic")
+			if mode == "resume" {
+				if row.T3ThreadID != "worker" || r.calls.Load() != 2 {
+					t.Fatal("没有恢复到独立会话")
+				}
+			} else if row.Status != store.StatusError || r.calls.Load() != 1 {
+				t.Fatal("重启后重复移交", row.Status)
+			}
+		})
+	}
+}

@@ -49,10 +49,10 @@ func (r *T3CodeRunner) Catalog(ctx context.Context, projectID string) (Catalog, 
 	}
 	models, err := r.CatalogModels(ctx)
 	if err != nil {
-		if ctx.Err() != nil {
+		if errors.Is(ctx.Err(), context.Canceled) {
 			return cat, ctx.Err()
 		}
-		cat.ModelWarning = err.Error()
+		cat.ModelWarning = "模型列表暂时不可用，请稍后刷新"
 	} else {
 		cat.Models = models.Models
 	}

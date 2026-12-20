@@ -77,3 +77,22 @@ func TestCancelAwaitingApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestPendingChildProgress 防止主控提前结束时将进度当成可发送的答复。
+func TestPendingChildProgress(t *testing.T) {
+	r := toolServer(t, func(name string, args map[string]any) string {
+		switch name {
+		case "t3_thread_read":
+			return `{"thread":{"threadId":"main","projectId":"p","runtimeMode":"approval-required"},"items":[{"type":"assistant_message","sourceThreadId":"main","runId":"r","text":"已派出，稍后回复"}]}`
+		case "t3_thread_wait":
+			return `{"threadId":"main","runId":"r","status":"completed","hasPendingChildRuns":true}`
+		default:
+			t.Error(name)
+			return "{}"
+		}
+	})
+	out, err := r.ResumeTurn(t.Context(), TurnRequest{ThreadID: "main", ProjectID: "p"}, "r")
+	if err == nil || out.Content != "" {
+		t.Fatal("错误采纳了进度", out)
+	}
+}

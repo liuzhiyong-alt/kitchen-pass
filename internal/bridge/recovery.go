@@ -16,6 +16,7 @@ const dispatching = "dispatching"
 type pendingTurn struct {
 	MessageID, SenderID, SenderType, BotID string
 	Deadline                               int64
+	Scope                                  *[32]byte `json:",omitempty"`
 }
 
 // progress 先持久化运行编号再通知界面，人工暂停或换绑时禁止覆盖新状态。
@@ -36,7 +37,12 @@ func (b *Bridge) progress(ctx context.Context, turn preparedTurn, e Event, res T
 		return errors.New("话题已暂停或不可用")
 	}
 	deadline, _ := ctx.Deadline()
-	pending, err := json.Marshal(pendingTurn{e.MessageID, e.SenderID, e.SenderType, cfg.Feishu.BotOpenID, deadline.UnixMilli()})
+	state := pendingTurn{MessageID: e.MessageID, SenderID: e.SenderID, SenderType: e.SenderType, BotID: cfg.Feishu.BotOpenID, Deadline: deadline.UnixMilli()}
+	if turn.processing.Handoff {
+		scope := inboxBinding(cfg, turn.appID)
+		state.Scope = &scope
+	}
+	pending, err := json.Marshal(state)
 	if err == nil {
 		topic.T3ThreadID, topic.T3RunID, topic.T3Binding = res.LocalThreadID, res.RunID, res.Binding
 		topic.T3Pending = string(pending)
@@ -77,6 +83,9 @@ func (b *Bridge) RestorePending(ctx context.Context) error {
 		}
 		var p pendingTurn
 		valid := json.Unmarshal([]byte(topic.T3Pending), &p) == nil && topic.T3RunID != "" && topic.T3ThreadID != "" && topic.T3Binding != ""
+		if cfg.Processing.Handoff {
+			valid = valid && p.Scope != nil && *p.Scope == inboxBinding(cfg, b.cfg.Secrets().AppID)
+		}
 		event := Event{ThreadID: topic.FeishuThreadID, RootMessageID: topic.RootMessageID, ChatID: topic.ChatID, MessageID: p.MessageID, SenderID: p.SenderID, SenderType: p.SenderType, Mentions: []string{p.BotID}}
 		// 恢复不延长用户设置的超时。人工终态永远优先。
 		if !valid || time.Now().UnixMilli() >= p.Deadline || filter(cfg, event) != Accepted || !cfg.Processing.Enabled || topic.Status != store.StatusActive && topic.Status != store.StatusT3Waiting {
@@ -89,7 +98,16 @@ func (b *Bridge) RestorePending(ctx context.Context) error {
 			}
 			continue
 		}
-		b.enqueue(queuedEvent{event: event, appID: b.cfg.Secrets().AppID, binding: cfg.Processing, resume: &topic, deadline: p.Deadline})
+		item := queuedEvent{event: event, appID: b.cfg.Secrets().AppID, binding: cfg.Processing, resume: &topic, deadline: p.Deadline}
+		// 恢复时先为原固定会话占位，避免其他话题抢先提交。独立执行会话不占用主控。
+		if cfg.Processing.Fixed() && topic.T3ThreadID == cfg.Processing.ThreadID {
+			select {
+			case b.fixed <- struct{}{}:
+				item.fixedReserved = true
+			default:
+			}
+		}
+		b.enqueue(item)
 	}
 	return b.restoreInbox(ctx, cfg)
 }
@@ -100,7 +118,7 @@ func (b *Bridge) beginHandoff(ctx context.Context, turn preparedTurn, e Event) e
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	cfg := b.cfg.Snapshot()
-	if b.closed || ctx.Err() != nil || !turn.processing.Handoff || cfg.Processing != turn.processing || filter(cfg, e) != Accepted || b.cfg.Secrets().AppID != turn.appID {
+	if b.closed || ctx.Err() != nil || !turn.processing.Handoff || cfg.Guard.SystemPrompt != turn.guidance || cfg.Processing != turn.processing || filter(cfg, e) != Accepted || b.cfg.Secrets().AppID != turn.appID {
 		return errors.New("话题移交已取消或配置已变化")
 	}
 	t, err := b.store.GetThread(ctx, e.ThreadID)
