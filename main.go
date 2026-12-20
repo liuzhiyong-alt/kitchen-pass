@@ -180,6 +180,9 @@ func run(ctx context.Context, opts startOptions) error {
 	host := app.NewHTTPHost(api.Handler())
 	defer host.Close()
 	api.Ops = makeOperations(ctx, cancel, opts, services, updates, host, engine, approvals, calls)
+	if !opts.headless {
+		api.Ops.OpenBrowser = desktop.OpenBrowser
+	}
 	api.Ops.MCPStatus = mcp.Status
 	api.Ops.PendingApprovals = func() any { return approvals.List() }
 	api.Ops.ApprovalResults = func() any { return approvals.Results() }

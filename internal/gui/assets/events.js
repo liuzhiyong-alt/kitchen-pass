@@ -376,7 +376,11 @@ function bindSettings() {
   }));
   on('updateCheck',() => mutate('update/check','POST',{},['update'],null));
   on('updateDownload',() => mutate('update/download','POST',{},['update'],null));
-  on('updateRelease',() => { const url=state.update?.url; if(url && new URL(url).protocol==='https:') window.open(url,'_blank','noopener'); });
+  on('feishuPlatform',event => {
+    event.preventDefault();
+    openExternal('feishu').catch(e=>showToast(e.message));
+  });
+  on('updateRelease',()=>openExternal('release').catch(e=>showToast(e.message)));
   on('updateApply',() => { mutate('update/apply','POST',{force:false},['update'],null); });
   on('updateDismiss',() => mutate('update/dismiss','POST',{},['update'],null));
   on('updatePill',() => { selectSettingsTab('update'); setView('settings'); });

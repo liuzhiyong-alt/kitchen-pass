@@ -144,3 +144,15 @@ function connectEvents() {
   events.addEventListener('app.quit.confirm', () => quit());
   window.addEventListener('pagehide', () => events.close(), {once:true});
 }
+
+// 桌面由后端打开，普通浏览器先断开 opener 再导航，拦截弹窗时允许重试。
+async function openExternal(target) {
+  const result = target === 't3' ? await request('t3/login','POST',{})
+    : await request('app/open','POST',{target});
+  if (result.opened) return;
+  if (!result.url) throw new Error('页面地址不可用，请重试');
+  const tab = window.open('about:blank','_blank');
+  if (!tab) throw new Error('请允许此站点打开弹窗后重试');
+  tab.opener = null;
+  tab.location.replace(result.url);
+}

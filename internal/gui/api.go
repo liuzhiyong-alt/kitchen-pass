@@ -59,6 +59,7 @@ type Operations struct {
 	UpdateStatus       func() any
 	UpdateAction       func(context.Context, string, bool) error
 	Quit               func(context.Context, bool, bool) (func(), error)
+	OpenBrowser        func(string) error
 	Show               func() bool
 	ResetTurns         func(context.Context, string) error
 	SetPaused          func(context.Context, string, bool) error
@@ -110,6 +111,7 @@ func (a *API) Handler() http.Handler {
 		m.HandleFunc("POST /api/update/"+action, a.updateAction(action))
 	}
 	m.HandleFunc("POST /api/app/quit", a.quit)
+	m.HandleFunc("POST /api/app/open", a.openPage)
 	m.HandleFunc("POST /api/app/show", a.show)
 	m.HandleFunc("POST /api/discussions/{id}/stop", a.stopDiscussion)
 	m.HandleFunc("GET /api/approvals", a.approvals)

@@ -67,7 +67,7 @@ func (a *API) loginT3(w http.ResponseWriter, r *http.Request) {
 	a.configMu.Lock()
 	a.login = l
 	a.configMu.Unlock()
-	JSON(w, 200, map[string]string{"url": origin + "/oauth/mcp/authorize?" + values.Encode()})
+	a.openExternal(w, origin+"/oauth/mcp/authorize?"+values.Encode())
 }
 
 // finishT3 一次性消费授权码，只在原实例和原回调地址匹配时保存令牌。

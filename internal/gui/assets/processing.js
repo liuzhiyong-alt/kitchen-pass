@@ -1,5 +1,14 @@
 /* 单应用的消息处理编辑器。弹窗草稿与后台状态刷新分离。 */
 (() => {
+  // 说明与 eventPrompt 和 RenderPrompt 的实际取值、追加规则保持一致。
+  const variables = {
+    message:'当前提问的正文。未插入此变量时，正文会自动追加到提示词末尾。',
+    sender:'当前消息的发送者姓名。历史中找不到当前消息时使用发送者 ID。',
+    group:'当前话题所在的飞书群名称。',
+    topic:'当前飞书话题的标题。',
+    history:'本话题已记录的其他消息，每行按“发送者：正文”排列，不含当前提问。仅插入此变量时带入。',
+    time:'当前消息的发送时间，按本机时区显示，格式为 YYYY-MM-DD HH:mm。'
+  };
   const dialog = document.createElement('dialog');
   dialog.id = 'processing';
   dialog.setAttribute('aria-labelledby','procTitle');
@@ -45,7 +54,9 @@
         <div class="proc-row"><label for="procPrompt"><b>提示词</b>　<small>可选</small></label>
           <button class="text-btn push" id="procDefault">恢复默认</button><button class="text-btn" id="procClear">清空</button></div>
         <textarea class="inp" rows="2" id="procPrompt" placeholder="留空只传入提问"></textarea>
-        <div class="proc-row proc-vars"><small>插入变量</small>${['message','sender','group','topic','history','time'].map(k=>`<button data-var="${k}">{{${k}}}</button>`).join('')}</div>
+        <div class="proc-row proc-vars"><small>插入变量</small>${Object.entries(variables).map(([k,tip])=>`
+          <button data-var="${k}" aria-describedby="tip-${k}">{{${k}}}</button>
+          <span role="tooltip" id="tip-${k}">${tip}</span>`).join('')}</div>
       </div>
       <div class="proc-card">
         <div class="proc-row"><label><input type="checkbox" id="procEnable"><b>自动处理</b></label><small>默认逐条确认，可信机器人可在原话题自动回复。</small></div>
@@ -265,8 +276,7 @@
   field('Run').onclick=()=>submit('test');
   field('Login').onclick=async()=>{
     try {
-      const {url}=await request('t3/login','POST',{});
-      window.open(url,'_blank','noopener');
+      await openExternal('t3');
       notice('在 T3「共享与访问」获取配对码，授权后点击刷新。只读授权仅可浏览。');
     } catch(e){notice(e.message)}
   };

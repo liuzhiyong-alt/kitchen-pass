@@ -38,7 +38,7 @@ func Run(rawURL string, hooks Hooks) error {
 	h.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		h.running.Store(true)
 		h.restoreLayout()
-		active.Store(&actions{show: h.show, stop: h.stop})
+		active.Store(&actions{show: h.show, stop: h.stop, openBrowser: h.app.Browser.OpenURL})
 		go h.refreshTray()
 	})
 	defer h.shutdown()

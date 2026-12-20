@@ -34,7 +34,19 @@ type Status struct {
 }
 
 // actions 是原生事件循环就绪后的外部控制入口。
-type actions struct{ show, stop func() }
+type actions struct {
+	show, stop  func()
+	openBrowser func(string) error
+}
+
+// OpenBrowser 将 GUI 校验过的外链交给已就绪的系统浏览器入口。
+func OpenBrowser(target string) error {
+	a := active.Load()
+	if a == nil {
+		return ErrUnsupported
+	}
+	return a.openBrowser(target)
+}
 
 var active atomic.Pointer[actions]
 

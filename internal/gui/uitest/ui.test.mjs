@@ -47,6 +47,7 @@ async function serve(req,res) {
   requests.push({path,method:req.method,body});
   const data = {'/api/overview':overview,'/api/topics':[topic,other],'/api/feishu':feishu,'/api/settings':settings,'/api/mcp/status':mcp,'/api/update/status':update,'/api/topics/topic%2Ftest/messages':[{role:'peer-human',sender_name:'成员甲',content:fixture,created_at:1700000000}]};
   if (req.method === 'GET' && data[path]) return json(data[path]);
+  if (path === '/api/app/open') return json(body.target==='release' ? {url:'https://github.com/liuzhiyong-alt/kitchen-pass/releases/latest'} : {opened:true});
   if (path === '/api/listen') {Object.assign(overview,body);Object.assign(settings,body);return json({});}
   if (path === '/api/topics/topic%2Ftest/reset-turns') {topic.consecutive_bot_turns=0;topic.status='active';return json({});}
   if (path === '/api/topics/topic%2Ftest/pause') {if(rejectPause)return json({error:'拒绝暂停'},400);topic.status='paused';return json({});}
@@ -112,6 +113,22 @@ test('五页真实浏览器交互、SSE、失败反馈及凭证脱敏', {timeout
   await waitText('#rowT3','43210'); await waitText('#overviewTopics',fixture);
   assert.equal(await evaluate('document.querySelector("#overviewTopics .t b")'),null);
   await screenshot('01-overview');
+  // 独立展示真实编辑器，逐个验证鼠标和键盘说明，不访问 T3。
+  await evaluate("$('processing').showModal()");
+  for (const [key,meaning] of Object.entries({message:'自动追加',sender:'发送者 ID',group:'群名称',topic:'话题的标题',history:'不含当前提问',time:'本机时区'})) {
+    const button = `document.querySelector('[data-var="${key}"]')`;
+    const tip = `document.getElementById(${button}.getAttribute('aria-describedby'))`;
+    const point = await evaluate(`(()=>{const b=${button};b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+5,y:r.y+5}})()`);
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+    await until(()=>evaluate(`${tip}.offsetHeight>0`),key+' 悬停说明');
+    assert.ok(await evaluate(`${tip}.textContent.includes('${meaning}')`));
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+    await evaluate(`${button}.focus()`);
+    assert.ok(await evaluate(`${tip}.offsetHeight>0`));
+    await evaluate(`${button}.click()`);
+    assert.ok(await evaluate(`$('procPrompt').value.endsWith('{{${key}}}') && !${tip}.offsetHeight`));
+  }
+  await click('#procClose');
   await click('#feishuSwitch'); await waitText('#topListenTxt','已暂停');
   assert.deepEqual(requests.find(r=>r.path==='/api/listen').body,{listening:false});
   overview.feishu_connected=false;overview.listening=true;emit('status.changed');await waitText('#topListenTxt','未连接');
@@ -134,6 +151,20 @@ test('五页真实浏览器交互、SSE、失败反馈及凭证脱敏', {timeout
   await setInput('#topicSearch','另一话题','input');await waitText('#activityTableWrap','另一话题');assert.ok(!(await txt('#activityTableWrap')).includes('SSE 新标题'));
   await view('feishu'); await waitText('#dispAppId','cli_test');await click('#editFeishuBtn');
   assert.equal(await evaluate('document.getElementById("fmSecret").value'),'');
+  // 模拟不支持新窗口的 WebView，避免测试真的访问飞书。
+  await evaluate(`document.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault()},{once:true})`);
+  await click('a[href="https://open.feishu.cn/app"]');
+  await until(()=>requests.some(r=>r.path==='/api/app/open'),'请求系统浏览器');
+  assert.deepEqual(requests.find(r=>r.path==='/api/app/open')?.body,{target:'feishu'});
+  // 在隔离页面拦截新窗口，验证弹窗失败提示及再次点击时的目标。
+  await evaluate('window.savedOpen=window.open;window.open=()=>null');
+  await click('#updateRelease');
+  await waitText('#toast','允许此站点打开弹窗');
+  await evaluate('window.open=()=>({location:{replace:url=>window.testRelease=url}})');
+  await click('#updateRelease');
+  await until(()=>evaluate('!!window.testRelease'),'重试发布页面');
+  assert.equal(await evaluate('window.testRelease'),'https://github.com/liuzhiyong-alt/kitchen-pass/releases/latest');
+  await evaluate('window.open=window.savedOpen');
   await setInput('#fmSecret','test-only-secret');await click('#fmSaveBtn');await waitText('#toast','操作失败');assert.ok(!(await txt('#toast')).includes('test-only-secret'));
   rejectSecret=false;await click('#fmSaveBtn');await waitText('#toast','凭证已保存');assert.equal(await evaluate('document.getElementById("fmSecret").value'),'');
   await click('#groupList [data-gsw]');await until(async()=>await evaluate('document.querySelector("[data-gsw]").getAttribute("aria-checked")')==='false','群白名单保存');
